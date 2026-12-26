@@ -1,0 +1,64 @@
+{
+  "idleTimeoutMs": 12000,
+  "loopDurationMs": 40000,
+  "muted": true,
+  "steps": [
+    {
+      "atMs": 0,
+      "action": "ejectSeed",
+      "caption": "ATTRACT MODE — Cracks open genesis.sporos and spills its knowledge graph."
+    },
+    {
+      "atMs": 4000,
+      "action": "focusSpore",
+      "target": "corpus/brief.md",
+      "zoom": 1.15,
+      "caption": "Every .sporos is dual-native: tactile for humans, instantly ingestible via PRIME.md for AI."
+    },
+    {
+      "atMs": 10500,
+      "action": "highlightTether",
+      "from": "corpus/heinzel_origin.md",
+      "to": "corpus/adr_01_zip_container.md",
+      "caption": "Born from Heinzel (3 AM capture puck), sealed in a standard ZIP with SHA-256 verification."
+    },
+    {
+      "atMs": 16500,
+      "action": "clearFocus"
+    },
+    {
+      "atMs": 17500,
+      "action": "setView",
+      "mode": "overworld",
+      "caption": "16-BIT OVERWORLD — Same JSON-LD graph, procedurally auto-tiled into clickable islands."
+    },
+    {
+      "atMs": 23500,
+      "action": "focusSpore",
+      "target": "corpus/adr_04_baked_overworld.md",
+      "zoom": 1.1,
+      "caption": "Baked <150 KB pixel-art themes run at 60 FPS offline on any school Chromebook."
+    },
+    {
+      "atMs": 29500,
+      "action": "clearFocus"
+    },
+    {
+      "atMs": 30000,
+      "action": "setView",
+      "mode": "spill"
+    },
+    {
+      "atMs": 30800,
+      "action": "toggleXRay",
+      "enabled": true,
+      "durationMs": 5500,
+      "caption": "X-RAY MODE ('View Source') — Live physics vectors, JSON-LD nodes, and AI provenance."
+    },
+    {
+      "atMs": 37000,
+      "action": "gatherToSeed",
+      "caption": "Click, drag, or press any key anytime to take the wheel in place."
+    }
+  ]
+}

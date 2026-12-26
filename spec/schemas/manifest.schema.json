@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sporos.org/schemas/v0.1/manifest.schema.json",
+  "title": "Sporos Manifest (v0.1)",
+  "description": "RO-Crate 1.1 compatible JSON-LD semantic graph, physics weights, guided trails, and AI provenance for a .sporos container.",
+  "type": "object",
+  "required": [
+    "@context",
+    "sporos:specVersion",
+    "sporos:state",
+    "sporos:immutable",
+    "@graph"
+  ],
+  "properties": {
+    "@context": {
+      "type": "array",
+      "minItems": 2,
+      "contains": {
+        "const": "https://w3id.org/ro/crate/1.1/context"
+      }
+    },
+    "sporos:specVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "sporos:state": {
+      "type": "string",
+      "enum": ["captured", "scouted", "hydrated", "dormant"]
+    },
+    "sporos:immutable": {
+      "type": "boolean"
+    },
+    "sporos:defaultView": {
+      "type": "string",
+      "enum": ["spill", "overworld"],
+      "default": "spill"
+    },
+    "sporos:parentHash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "description": "Canonical rootHash of the predecessor .sporos bundle if this bundle is a fork."
+    },
+    "sporos:clusters": {
+      "type": "object",
+      "description": "Optional cluster/biome metadata keyed by cluster slug.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["label"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "biome": { "type": "string" },
+          "color": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "@graph": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["@id", "@type"],
+        "properties": {
+          "@id": { "type": "string", "minLength": 1 },
+          "@type": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 }
+            ]
+          },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "license": { "type": "string" },
+          "datePublished": { "type": "string" },
+          "author": {
+            "oneOf": [
+              { "$ref": "#/$defs/idRef" },
+              { "type": "array", "items": { "$ref": "#/$defs/idRef" } }
+            ]
+          },
+          "hasPart": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/idRef" }
+          },
+          "sporos:role": {
+            "type": "string",
+            "enum": ["seed", "brief", "adr", "source", "donor", "note", "log"]
+          },
+          "sporos:weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "sporos:cluster": { "type": "string" },
+          "sporos:trailOrder": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sporos:sprite": { "type": "string" },
+          "sporos:summary": { "type": "string" },
+          "sporos:layer": {
+            "type": "string",
+            "enum": ["deterministic", "probabilistic", "human"]
+          },
+          "sporos:promptTemplate": { "type": "string" },
+          "sporos:humanApprovedBy": { "type": "string" },
+          "sporos:relations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["type", "target"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "donorPartFor",
+                    "inspiredBy",
+                    "clarifies",
+                    "contrastsWith",
+                    "dependsOn",
+                    "exampleOf",
+                    "buildsOn",
+                    "synthesizes"
+                  ]
+                },
+                "target": { "type": "string", "minLength": 1 },
+                "strength": { "type": "number", "minimum": 0, "maximum": 1 },
+                "label": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "idRef": {
+      "type": "object",
+      "required": ["@id"],
+      "properties": {
+        "@id": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

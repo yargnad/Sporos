@@ -1,0 +1,198 @@
+# The `.sporos` Format & Ecosystem Specification (v0.1)
+
+**Status:** Draft v0.1 (Reference Implementation Verified)  
+**License:** MIT (Specification & Schemas)  
+**Core Components:** `.sporos` Container · **Sporos Reader** (Passive Viewer) · **Agentic Writers** (e.g., The Loom) · **Heinzel** (Edge Capture Puck)
+
+---
+
+## 1. Design Principles
+
+1. **Knowledge-First Container:** A `.sporos` file is not a generic archive; it is a self-contained, human-explorable, AI-ingestible unit of research, prior art, or instruction.
+2. **Link-Rot Proof & Offline-First:** Zero external URLs are fetched at view time. Every cited paper, doc, image, font, and donor repo is archived internally (following Kiwix's strict offline containment).
+3. **Dual-Native (Human + AI):** Double-clicking opens an interactive visual tabletop or 16-bit Overworld for humans; pointing any LLM at `PRIME.md` and `corpus/` immediately primes an agent with zero parsing overhead.
+4. **Glass-Box Inspectability:** Built strictly on open standards (ZIP, JSON-LD, Markdown, SVG, SHA-256, Ed25519) and exposes its own semantic graph, physics weights, and AI provenance via **X-Ray Mode** ("View Source").
+5. **Optionally Immutable:** Creators can seal and cryptographically sign a `.sporos` while allowing learners and collaborators to attach local sidecar notes (`.sporos.notes`) or fork mutable derivatives with traceable lineage.
+
+---
+
+## 2. Container Layout (`.sporos`)
+
+A `.sporos` file is a standard **ZIP** archive (`.zip`, PKWARE APPNOTE 6.3.x) with the `.sporos` extension and MIME type `application/vnd.sporos+zip`.
+
+### Compression Rules (Read-Without-Unpacking)
+
+To enable instant random-access streaming without extracting archives to disk:
+
+- **Stored Uncompressed (`STORE`, method `0`):** Media files (`*.wav`, `*.mp3`, `*.ogg`, `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.pdf`) and binary database indexes (`search.db`).
+- **Compressed (`DEFLATE`, method `8`):** Text, JSON, JSON-LD, Markdown, HTML, CSS, SVG, and source code files.
+- **Path Hygiene:** All archive paths MUST be relative POSIX paths (`/` separator), MUST NOT start with `/` or contain `..` path traversal segments, and MUST be sorted lexicographically when computing integrity manifests.
+
+### Directory Contract
+
+```text
+example-topic.sporos (ZIP container)
+├── manifest.json            # REQUIRED: RO-Crate JSON-LD graph, weights, lineage, provenance
+├── PRIME.md                 # REQUIRED: Condensed system prompt priming any LLM/agent
+├── checksums.sha256         # REQUIRED: BagIt-style SHA-256 manifest of all payload entries
+├── index.html               # RECOMMENDED: Minimal zero-dependency fallback viewer
+├── search.json              # RECOMMENDED: Pre-baked compact offline full-text index
+├── search.db                # OPTIONAL: Pre-built read-only SQLite FTS5 index (large bundles)
+├── signature.ed25519        # OPTIONAL: Detached Ed25519 signature + public key metadata
+├── attract.json             # OPTIONAL: Live engine choreography for idle Attract Mode
+├── leads.json               # OPTIONAL: Phase 1 recon pointers (unhydrated metadata)
+├── seed/
+│   ├── 00_seed.md           # RECOMMENDED: Verbatim transcript + distilled thesis
+│   └── 00_seed.wav          # OPTIONAL: Raw voice capture (e.g., from Heinzel)
+├── corpus/                  # Hydrated, flat, LLM-ready Markdown & local media assets
+│   ├── brief.md             # Synthesis: overlaps, donor parts, and the "unsolved seam"
+│   ├── *.md                 # Extracted papers, ADRs, packed donor repo cores
+│   └── assets/              # Internal diagrams, figures, and SVG sketches
+├── clones/                  # OPTIONAL: Offline buildable snapshots (git clone --depth 1)
+│   └── <donor-repo>/
+└── theme/                   # OPTIONAL: Baked 16-bit Overworld art pack (~50–150 KB)
+    ├── palette.json         # Locked 16- or 32-color UI & sprite palette
+    ├── parallax_bg.png      # 320x180 layered sidescroller backdrop (STORE)
+    ├── tileset.png          # 16x16 Wang/bitmask terrain tiles (STORE)
+    ├── sprites.png          # 32x32 landmark sprite sheet (STORE)
+    └── sprites.json         # Sprite name -> atlas coordinate map
+```
+
+### Sidecar Notes Layer (`.sporos.notes`)
+
+To keep sealed `.sporos` bundles strictly immutable while allowing rich interaction, user highlights, Whiteboard SVG sketches, custom spore positions, and Draft Spores are saved in a sibling JSON file (`example-topic.sporos.notes`) validated against `spec/schemas/notes.schema.json`.
+
+---
+
+## 3. Integrity, `rootHash`, and Immutability
+
+### Solving the Self-Hash Problem
+
+To keep integrity verification deterministic across languages and compatible with standard Unix tools (`sha256sum -c checksums.sha256`):
+
+1. `checksums.sha256` lists `<hex-sha256>  <relative-path>\n` (two spaces, POSIX LF, sorted lexicographically by path) for **every entry in the ZIP except `checksums.sha256` and `signature.ed25519`** (it DOES include `manifest.json` byte-for-byte).
+2. The bundle's canonical **`rootHash`** is defined deterministically as:
+   ```text
+   rootHash = "sha256:" + sha256_hex(bytes(checksums.sha256))
+   ```
+3. Because `rootHash` is derived from `checksums.sha256` rather than embedded inside `manifest.json`, there is no circular self-hash, no fragile JSON canonicalization requirement, and unzipping a `.sporos` lets any OS verify integrity with `sha256sum -c checksums.sha256`.
+4. Forks record their predecessor's `rootHash` inside `manifest.json` via `"sporos:parentHash"`.
+
+### Cryptographic Seal (`signature.ed25519`)
+
+When a creator seals an immutable bundle (`"sporos:immutable": true`), `signature.ed25519` stores a JSON envelope signing the exact bytes of `checksums.sha256`:
+
+```json
+{
+  "algorithm": "ed25519",
+  "signedFile": "checksums.sha256",
+  "rootHash": "sha256:...",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
+  "signatureBase64": "...",
+  "signedAt": "2026-12-26T20:00:00Z",
+  "signer": "#creator-1"
+}
+```
+
+Passive Readers verify both `checksums.sha256` (every entry's digest) and `signature.ed25519` on open and display a clear verification status (`Verified & Sealed`, `Checksum Valid`, or `Tampered / Invalid`).
+
+---
+
+## 4. Semantic Manifest (`manifest.json`)
+
+`manifest.json` adopts **RO-Crate 1.1's flat JSON-LD `@graph`** and Schema.org types, extended with the `sporos:` namespace (`https://sporos.org/ns/v0.1#`).
+
+See [`spec/schemas/manifest.schema.json`](schemas/manifest.schema.json) for full formal validation rules.
+
+### Top-Level Fields
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `@context` | Yes | Array containing `"https://w3id.org/ro/crate/1.1/context"` and `{ "sporos": "https://sporos.org/ns/v0.1#" }`. |
+| `sporos:specVersion` | Yes | Spec version string (`"0.1"`). |
+| `sporos:state` | Yes | Lifecycle state: `"captured"`, `"scouted"`, `"hydrated"`, or `"dormant"`. |
+| `sporos:immutable` | Yes | Boolean indicating whether the bundle is intended to be read-only/sealed. |
+| `sporos:defaultView` | No | Default Reader surface: `"spill"` (default) or `"overworld"`. |
+| `sporos:parentHash` | No | `rootHash` of the parent `.sporos` bundle if this is a fork/derivative. |
+| `@graph` | Yes | Flat array of JSON-LD entities (root `Dataset` `"./"`, spore entities, `Person` creators, and `CreateAction` provenance runs). |
+
+### Spore Node Extensions
+
+Any content node in `@graph` (e.g., `DigitalDocument`, `SoftwareSourceCode`, `ScholarlyArticle`, `AudioObject`, `CreativeWork`) may define:
+
+- `sporos:role`: `"seed"` | `"brief"` | `"adr"` | `"source"` | `"donor"` | `"note"` | `"log"`
+- `sporos:weight`: Number in `[0.0, 1.0]` — higher weights pull the spore closer to the central seed in Spore Spill and give it larger prominence in Overworld.
+- `sporos:cluster`: Cluster/biome slug (e.g., `"architecture"`, `"classroom"`, `"control-systems"`).
+- `sporos:trailOrder`: Optional positive integer defining sequence along the creator's Guided Trail.
+- `sporos:sprite`: Optional sprite key from `theme/sprites.json`.
+- `sporos:summary`: Concise 1–2 sentence preview shown on hover or card focus.
+- `sporos:relations`: Array of `{ "type": "<relation>", "target": "<@id>", "strength": 0.0..1.0, "label": "..." }` edges (`donorPartFor`, `inspiredBy`, `clarifies`, `contrastsWith`, `dependsOn`, `exampleOf`, `buildsOn`).
+
+### Lifecycle States (`sporos:state`)
+
+| State | Meaning | Hardware / Reader Signal |
+| --- | --- | --- |
+| `captured` | Raw voice/text capture logged; not yet researched. | Queued on writer daemon. |
+| `scouted` | Phase 1 recon complete; `leads.json` populated with pointers only. | Heinzel e-ink displays ambient "intel ready" pattern. |
+| `hydrated` | User-approved sources archived in `corpus/` & `clones/`. | Ready for full tabletop / Overworld exploration & sharing. |
+| `dormant` | Archived/paused; remains searchable by future agents. | Low-priority ambient state. |
+
+### Transparent AI Provenance (`CreateAction`)
+
+Following RO-Crate's Workflow/Process Run pattern, every AI-assisted transformation SHOULD record a `CreateAction` node in `@graph`:
+
+- `instrument`: Model or tool identifier (e.g., `"local:qwen-35b"`, `"human+ai:antigravity"`).
+- `object`: Input entity `@id`(s).
+- `result`: Output entity `@id`(s).
+- `sporos:promptTemplate`: Named prompt/protocol identifier (e.g., `"salvage_scout_v1"`).
+- `sporos:humanApprovedBy`: `@id` of the human reviewer who triaged or committed the output.
+- `sporos:layer`: `"probabilistic"` (AI-generated/assisted) vs `"deterministic"` (scripted/verified).
+
+---
+
+## 5. Agent Priming (`PRIME.md`) & Two-Phase Salvage Protocol
+
+### `PRIME.md` Contract
+
+Every `.sporos` MUST include a concise `PRIME.md` at the archive root structured into four predictable sections:
+
+1. **Core Seed & Intent** — 1-paragraph distillation of the idea or learning objective.
+2. **The Unsolved Seam** — Where existing work stops, bloats, or walls off—and what this bundle bridges.
+3. **Donor Parts & Corpus Inventory** — Mapping of internal files in `corpus/` and `clones/` to licenses and reusable mechanics.
+4. **Graph, Tensions & Provenance Notes** — Open questions, competing approaches, and human/AI attribution.
+
+### Two-Phase Research Pipeline
+
+1. **Phase 1 — Overnight Recon (`leads.json`, Read-Only, Pointers Only):**
+   - Extracts core mechanics and salvage keywords from `seed/`.
+   - Queries open registries (GitHub, arXiv, docs) and stores **only** innocuous metadata (`url`, `spdxLicense`, `lastActive`, `overlapRationale`, `borrowablePart`) in `leads.json`. No binaries, PDFs, or clones.
+2. **Phase 2 — Daytime Triage & Selective Hydration:**
+   - Human approves specific leads (via Heinzel voice Q&A or UI).
+   - Agentic writer fetches approved docs/papers into clean Markdown in `corpus/`, shallow-clones repos (`git clone --depth 1`) into `clones/`, packs core source files for LLM ingestion, rebuilds `search.json`, `PRIME.md`, and `checksums.sha256`, and optionally bakes `/theme/`.
+
+---
+
+## 6. Visual Surfaces, Overworld Theming & Attract Mode
+
+### Dual View Modes
+
+- **Spore Spill (PixelSense Mode):** High-contrast tactile dark surface. Opening the bundle drops the central seed and scatters spores via 2D force-directed physics (`sporos:weight` controls radial gravity; `sporos:relations` creates spring tethers; collision radii prevent overlap).
+- **16-Bit Overworld Mode:** Deterministic 4-bit bitmask auto-tiler renders `sporos:cluster` biomes as islands using `theme/tileset.png` over parallax layers (`theme/parallax_bg.png`) with crisp nearest-neighbor pixel scaling (`image-rendering: pixelated`). Spores appear as clickable `32x32` landmarks linked by a dotted Guided Trail (`sporos:trailOrder`) and fainter cross-cutting conceptual paths.
+
+### X-Ray Mode ("View Source")
+
+A single toggle exposes:
+
+- Raw JSON-LD `@graph` node inspection and live physics force vectors (`gravity`, `spring`, `repulsion`).
+- Clear visual badges separating **Deterministic** subsystems (ZIP parser, SHA-256 verifier, search index, bitmask auto-tiler) from **Probabilistic / AI** layers (`CreateAction` provenance).
+- Real-time classroom LAN sync packet log when connected to a broadcast session.
+
+### Arcade Attract Mode (`attract.json`)
+
+An optional deterministic timeline script driving the live Reader engine when idle (muted by default). See [`spec/schemas/attract.schema.json`](schemas/attract.schema.json). Any user pointer, touch, or keyboard input immediately halts choreography and hands over control **in place** without resetting the camera.
+
+---
+
+## 7. Local LAN Classroom Sync
+
+Classroom projection, hash-matched zero-code auto-join, Grab-the-Wheel takeover, Whiteboard Draft Spores, and Teacher Spotlight Broadcast are specified in [`spec/protocol/lan-sync-v0.1.md`](protocol/lan-sync-v0.1.md).

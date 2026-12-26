@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "0.1",
+  "generatedAt": "2026-12-26T20:00:00Z",
+  "scoutInstrument": "salvage_scout_v1",
+  "keywords": [
+    "RO-Crate JSON-LD research packaging",
+    "Kiwix ZIM offline containment",
+    "BagIt RFC 8493 checksum manifest",
+    "Microsoft PixelSense fiducial tabletop",
+    "16-bit Wang tile bitmask auto-tiling"
+  ],
+  "leads": [
+    {
+      "id": "lead-ro-crate",
+      "title": "RO-Crate 1.1 Specification (Research Object Crate)",
+      "url": "https://www.researchobject.org/ro-crate/1.1/",
+      "kind": "spec",
+      "spdxLicense": "Apache-2.0",
+      "lastActive": "2026",
+      "overlapRationale": "Defines a flat JSON-LD @graph with Schema.org types and Process/Workflow CreateAction provenance inside portable research packages.",
+      "borrowablePart": "Flat @graph entity model, Schema.org types, CreateAction provenance, and bundled fallback index.html.",
+      "status": "hydrated"
+    },
+    {
+      "id": "lead-kiwix-zim",
+      "title": "Kiwix & OpenZIM Offline Archive Ecosystem",
+      "url": "https://openzim.org/",
+      "kind": "standard",
+      "spdxLicense": "GPL-3.0-or-later",
+      "lastActive": "2026",
+      "overlapRationale": "Proved the free cross-platform passive reader model for offline knowledge bundles on low-end hardware.",
+      "borrowablePart": "Strict zero-external-URL containment, uncompressed media streaming, and pre-baked offline full-text search.",
+      "status": "hydrated"
+    },
+    {
+      "id": "lead-bagit",
+      "title": "RFC 8493 — The BagIt File Packaging Format",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8493",
+      "kind": "standard",
+      "spdxLicense": "IETF",
+      "lastActive": "2018",
+      "overlapRationale": "Library of Congress standard for long-term archival verification using flat SHA-256 payload manifests.",
+      "borrowablePart": "Plain-text checksums.sha256 format compatible with standard sha256sum -c.",
+      "status": "hydrated"
+    },
+    {
+      "id": "lead-pixelsense",
+      "title": "Microsoft Surface / PixelSense Tabletop Spill Metaphor",
+      "url": "https://en.wikipedia.org/wiki/Microsoft_PixelSense",
+      "kind": "article",
+      "spdxLicense": "Reference",
+      "lastActive": "2012",
+      "overlapRationale": "Setting an object on a dark surface and watching photos physically spill out with inertia and rotation.",
+      "borrowablePart": "Physical scatter-on-open interaction model and dragging two items together to synthesize a link.",
+      "status": "hydrated"
+    }
+  ]
+}

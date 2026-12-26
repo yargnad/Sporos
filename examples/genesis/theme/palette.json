@@ -1,0 +1,19 @@
+{
+  "name": "Twilight Archipelago (16-Color)",
+  "background": "#0d1a26",
+  "oceanDeep": "#102536",
+  "oceanMid": "#18374e",
+  "oceanWave": "#27536e",
+  "sandDark": "#9e7c52",
+  "sandLight": "#d8b47b",
+  "grassDark": "#2f6b4b",
+  "grassMid": "#458f5e",
+  "grassBright": "#72b86e",
+  "stoneDark": "#474f5c",
+  "stoneLight": "#8590a1",
+  "wood": "#7a4b2a",
+  "amber": "#e8a848",
+  "gold": "#f7d674",
+  "coral": "#d96b43",
+  "cream": "#f4ecd8"
+}

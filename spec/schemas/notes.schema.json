@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sporos.org/schemas/v0.1/notes.schema.json",
+  "title": "Sporos Sidecar Notes (.sporos.notes v0.1)",
+  "description": "Mutable learner/collaborator annotations, Whiteboard SVG sketches, and Draft Spores stored beside an immutable .sporos bundle.",
+  "type": "object",
+  "required": ["schemaVersion", "targetRootHash", "draftSpores"],
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "targetRootHash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "authorHandle": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "pinnedPositions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["x", "y"],
+        "properties": {
+          "x": { "type": "number" },
+          "y": { "type": "number" }
+        }
+      }
+    },
+    "draftSpores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "x", "y", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string" },
+          "body": { "type": "string" },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "linkedSporeIds": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "svgPaths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["d"],
+              "properties": {
+                "d": { "type": "string" },
+                "stroke": { "type": "string" },
+                "strokeWidth": { "type": "number" }
+              }
+            }
+          },
+          "createdAt": { "type": "string" },
+          "sharedWithHost": { "type": "boolean", "default": false }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sporos.org/schemas/v0.1/attract.schema.json",
+  "title": "Sporos Attract Mode Choreography (v0.1)",
+  "description": "Deterministic live-engine timeline script for arcade-style idle Attract Mode.",
+  "type": "object",
+  "required": ["idleTimeoutMs", "loopDurationMs", "steps"],
+  "properties": {
+    "idleTimeoutMs": {
+      "type": "integer",
+      "minimum": 1000,
+      "default": 20000
+    },
+    "loopDurationMs": {
+      "type": "integer",
+      "minimum": 5000
+    },
+    "muted": {
+      "type": "boolean",
+      "default": true
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["atMs", "action"],
+        "properties": {
+          "atMs": { "type": "integer", "minimum": 0 },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ejectSeed",
+              "focusSpore",
+              "clearFocus",
+              "highlightTether",
+              "setView",
+              "toggleXRay",
+              "panCamera",
+              "showCaption",
+              "gatherToSeed"
+            ]
+          },
+          "target": { "type": "string" },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "zoom": { "type": "number", "minimum": 0.25, "maximum": 4.0 },
+          "mode": { "type": "string", "enum": ["spill", "overworld"] },
+          "enabled": { "type": "boolean" },
+          "durationMs": { "type": "integer", "minimum": 200 },
+          "caption": { "type": "string" },
+          "x": { "type": "number" },
+          "y": { "type": "number" }
+        }
+      }
+    }
+  }
+}

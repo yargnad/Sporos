@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sporos Reader — Knowledge-First Offline Tabletop &amp; Overworld Viewer</title>
+  <meta name="description" content="Free, zero-dependency, offline-first passive viewer for .sporos knowledge bundles with Spore Spill physics, 16-Bit Overworld rendering, Attract Mode, and Glass-Box X-Ray inspection.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%2316120d' stroke='%23e5a246' stroke-width='2'/%3E%3Cpath d='M16 25c4-2.8 6-6.2 6-10 0-4.1-2.7-7.5-6-7.5S10 10.9 10 15c0 3.8 2 7.2 6 10z' fill='%23e5a246'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Full-viewport interactive tabletop / 16-bit Overworld surface -->
+  <canvas id="tabletop-canvas" aria-label="Interactive Sporos knowledge canvas"></canvas>
+
+  <!-- Arcade Title Screen (auto-crossfades into genesis.sporos Attract Mode) -->
+  <section id="title-overlay" class="title-overlay" aria-label="Sporos Reader Title Screen">
+    <div class="title-card">
+      <div class="seed-emblem" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22c4.5-3.2 7-7.2 7-11.5C19 5.8 15.9 2 12 2S5 5.8 5 10.5C5 14.8 7.5 18.8 12 22z"/>
+          <path d="M12 22V9"/>
+          <path d="M12 13l3.5-3.5"/>
+          <path d="M12 15.5l-3.5-3"/>
+        </svg>
+      </div>
+      <h1>Sporos Reader</h1>
+      <p class="title-subtitle">
+        A knowledge-first, offline-proof file viewer. Drop any <code>.sporos</code> bundle onto the tabletop—or crack open <code>genesis.sporos</code> to explore how the ecosystem works.
+      </p>
+      <div class="title-actions">
+        <button id="btn-open-genesis" class="btn btn-primary" type="button">Explore genesis.sporos</button>
+        <button id="btn-run-attract" class="btn" type="button">Run Attract Mode</button>
+        <label class="btn" for="file-input">Open .sporos File…</label>
+      </div>
+      <div class="attract-countdown">
+        <span id="countdown-label">Attract Mode crossfade in 12s…</span>
+        <div class="countdown-track"><div id="countdown-fill" class="countdown-fill"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Minimal Floating Top Bar -->
+  <header class="topbar" aria-label="Reader Controls">
+    <div class="topbar-group topbar-left">
+      <div class="bundle-brand">
+        <span class="bundle-dot" aria-hidden="true"></span>
+        <span id="bundle-title" class="bundle-title">Sporos Reader</span>
+      </div>
+      <span id="verify-badge" class="verify-badge">Ready</span>
+      <label class="btn btn-ghost" for="file-input" title="Open a local .sporos file (100% offline)">Open…</label>
+      <input id="file-input" type="file" accept=".sporos,.zip" hidden>
+    </div>
+
+    <div class="topbar-group topbar-center">
+      <div class="segmented" role="group" aria-label="View Mode">
+        <button id="btn-view-spill" class="btn active" type="button">Spill</button>
+        <button id="btn-view-overworld" class="btn" type="button">Overworld</button>
+      </div>
+
+      <div class="trail-stepper" aria-label="Guided Trail">
+        <button id="btn-trail-prev" class="btn btn-ghost" type="button" title="Previous Guided Trail stop">◀</button>
+        <span id="trail-label">Trail 0/0</span>
+        <button id="btn-trail-next" class="btn btn-ghost" type="button" title="Next Guided Trail stop">▶</button>
+      </div>
+
+      <button id="btn-respill" class="btn btn-ghost" type="button" title="Re-eject spores from central seed">Re-Spill</button>
+      <button id="btn-xray" class="btn" type="button" title="Toggle Glass-Box X-Ray Mode (Shortcut: X)">X-Ray</button>
+    </div>
+
+    <div class="topbar-group topbar-right">
+      <div class="search-wrap">
+        <input id="search-input" class="search-input" type="search" placeholder="Search…" aria-label="Search inside .sporos bundle">
+        <div id="search-results" class="search-results hidden" role="listbox"></div>
+      </div>
+      <button id="btn-copy-prime" class="btn" type="button" title="Copy PRIME.md system prompt for any AI model">PRIME</button>
+      <button id="btn-export-notes" class="btn btn-ghost" type="button" title="Export local Whiteboard notes (.sporos.notes)">Notes (<span id="notes-count">0</span>)</button>
+    </div>
+  </header>
+
+  <!-- Right Spore Reading Drawer -->
+  <aside id="reader-drawer" class="reader-drawer hidden" aria-label="Spore Reader Panel">
+    <div class="drawer-header">
+      <div>
+        <div id="drawer-meta" class="drawer-meta-row"></div>
+        <h2 id="drawer-title" class="drawer-title"></h2>
+      </div>
+      <button id="btn-close-drawer" class="btn btn-ghost" type="button" aria-label="Close panel">✕</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+    <div id="drawer-links" class="drawer-links"></div>
+  </aside>
+
+  <!-- Bottom-Left Glass-Box X-Ray Inspector ("View Source") -->
+  <section id="xray-panel" class="xray-panel hidden" aria-label="Glass-Box X-Ray Inspector">
+    <div class="xray-header">
+      <span>X-RAY // VIEW SOURCE</span>
+      <div class="xray-tabs">
+        <button class="xray-tab active" data-xray-tab="node" type="button">JSON-LD</button>
+        <button class="xray-tab" data-xray-tab="container" type="button">Container</button>
+        <button class="xray-tab" data-xray-tab="provenance" type="button">AI Trail</button>
+        <button class="xray-tab" data-xray-tab="lan" type="button">LAN Sync</button>
+      </div>
+    </div>
+    <div id="xray-content" class="xray-content"></div>
+  </section>
+
+  <!-- Attract Mode Caption Banner -->
+  <div id="attract-banner" class="attract-banner hidden" role="status" aria-live="polite">
+    <span id="attract-caption"></span>
+    <span class="attract-takeover">Click, drag, or press any key to take the wheel in place</span>
+  </div>
+
+  <!-- Quiet Bottom-Left Controls Hint -->
+  <div id="tabletop-hint" class="tabletop-hint">
+    Drag spores · Scroll to zoom · Double-click empty space for Whiteboard note · Press X for X-Ray
+  </div>
+
+  <!-- Tabletop Whiteboard Modal (Sidecar .sporos.notes) -->
+  <div id="whiteboard-modal" class="whiteboard-modal hidden" role="dialog" aria-modal="true" aria-labelledby="wb-heading">
+    <div class="whiteboard-card">
+      <h3 id="wb-heading">Tabletop Whiteboard — Crystallize Draft Spore</h3>
+      <p class="whiteboard-sub">Saved to your local <code>.sporos.notes</code> sidecar without mutating the sealed master bundle.</p>
+      <input id="wb-title" class="wb-input" type="text" placeholder="Short title or insight (e.g., 'Why derived rootHash works')">
+      <textarea id="wb-body" class="wb-textarea" rows="3" placeholder="Jot down a thought, analogy, or question…"></textarea>
+      <svg id="wb-sketch" class="wb-sketch" viewBox="0 0 420 140" aria-label="Freehand SVG sketch pad"></svg>
+      <div class="wb-actions">
+        <button id="wb-clear-sketch" class="btn btn-ghost" type="button">Clear Sketch</button>
+        <div style="display:flex;gap:0.5rem;">
+          <button id="wb-cancel" class="btn" type="button">Cancel</button>
+          <button id="wb-save" class="btn btn-primary" type="button">Crystallize Spore</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <div id="drop-veil" class="drop-veil hidden">Drop .sporos bundle to spill onto tabletop</div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

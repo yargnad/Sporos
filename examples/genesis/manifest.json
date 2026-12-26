@@ -1,0 +1,241 @@
+{
+  "@context": [
+    "https://w3id.org/ro/crate/1.1/context",
+    { "sporos": "https://sporos.org/ns/v0.1#" }
+  ],
+  "sporos:specVersion": "0.1",
+  "sporos:state": "hydrated",
+  "sporos:immutable": true,
+  "sporos:defaultView": "spill",
+  "sporos:clusters": {
+    "origin": {
+      "label": "Origin Seed",
+      "biome": "twilight-grove",
+      "color": "#e8a848",
+      "description": "The 3 AM Heinzel night-shift spark that birthed the format."
+    },
+    "architecture": {
+      "label": "Container Spine",
+      "biome": "amber-mesa",
+      "color": "#58a88c",
+      "description": "Standard ZIP, RO-Crate JSON-LD, Kiwix offline hygiene, and BagIt SHA-256."
+    },
+    "classroom": {
+      "label": "Living Tabletop",
+      "biome": "emerald-coast",
+      "color": "#d9774a",
+      "description": "Zero-cloud classroom projection, 16-bit Overworld, and Whiteboard sidecars."
+    },
+    "glass-box": {
+      "label": "Glass-Box Craft",
+      "biome": "slate-observatory",
+      "color": "#6ba3be",
+      "description": "X-Ray View Source, deterministic boundaries, and honest human+AI build logs."
+    }
+  },
+  "@graph": [
+    {
+      "@id": "./",
+      "@type": "Dataset",
+      "name": "Genesis — The Blueprint of Sporos",
+      "description": "The self-documenting origin story, architecture decision records, and human+AI build log of the .sporos knowledge format and glass-box Reader.",
+      "datePublished": "2026-12-26",
+      "license": "https://spdx.org/licenses/MIT",
+      "author": { "@id": "#creator-yargnad" },
+      "hasPart": [
+        { "@id": "seed/00_seed.md" },
+        { "@id": "corpus/brief.md" },
+        { "@id": "corpus/heinzel_origin.md" },
+        { "@id": "corpus/adr_01_zip_container.md" },
+        { "@id": "corpus/adr_02_ro_crate_and_kiwix.md" },
+        { "@id": "corpus/adr_03_offline_lan_sync.md" },
+        { "@id": "corpus/adr_04_baked_overworld.md" },
+        { "@id": "corpus/adr_05_glass_box_xray.md" },
+        { "@id": "corpus/build_log_human_ai.md" }
+      ]
+    },
+    {
+      "@id": "#creator-yargnad",
+      "@type": "Person",
+      "name": "yargnad",
+      "description": "Architect of Sporos, Heinzel, The Whetstone, and The Lyceum."
+    },
+    {
+      "@id": "seed/00_seed.md",
+      "@type": "CreativeWork",
+      "name": "3 AM Seed: Don't Shine a Light",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "seed",
+      "sporos:weight": 1.0,
+      "sporos:cluster": "origin",
+      "sporos:trailOrder": 1,
+      "sporos:sprite": "seed_shrine",
+      "sporos:layer": "human",
+      "sporos:summary": "The original midnight prompt: capture 3 AM eureka moments without a glowing phone screen, hand them to an overnight agent, and wake up to a portable knowledge seed."
+    },
+    {
+      "@id": "corpus/brief.md",
+      "@type": "DigitalDocument",
+      "name": "Synthesis: The Unsolved Seam",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "brief",
+      "sporos:weight": 0.94,
+      "sporos:cluster": "origin",
+      "sporos:trailOrder": 2,
+      "sporos:sprite": "compass_tower",
+      "sporos:layer": "probabilistic",
+      "sporos:summary": "Why .zip is too dumb, cloud notebooks rot, and .sporos fuses human-first tactile exploration with instant AI priming.",
+      "sporos:relations": [
+        { "type": "synthesizes", "target": "seed/00_seed.md", "strength": 0.95, "label": "distills core vision" },
+        { "type": "buildsOn", "target": "corpus/adr_02_ro_crate_and_kiwix.md", "strength": 0.82, "label": "salvages proven specs" }
+      ]
+    },
+    {
+      "@id": "corpus/heinzel_origin.md",
+      "@type": "DigitalDocument",
+      "name": "Heinzel & The Night Shift",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.82,
+      "sporos:cluster": "origin",
+      "sporos:trailOrder": 3,
+      "sporos:sprite": "lantern_puck",
+      "sporos:layer": "human",
+      "sporos:summary": "The zero-LED ESP32-S3 bedside puck and Two-Phase Salvage Pipeline (Overnight Pointers → Daytime Selective Hydration) that spawned Sporos.",
+      "sporos:relations": [
+        { "type": "inspiredBy", "target": "seed/00_seed.md", "strength": 0.9, "label": "bedside capture workflow" },
+        { "type": "dependsOn", "target": "corpus/adr_01_zip_container.md", "strength": 0.72, "label": "emits .sporos bundles" }
+      ]
+    },
+    {
+      "@id": "corpus/adr_01_zip_container.md",
+      "@type": "TechArticle",
+      "name": "ADR-01: Standard ZIP & Derived RootHash",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "adr",
+      "sporos:weight": 0.88,
+      "sporos:cluster": "architecture",
+      "sporos:trailOrder": 4,
+      "sporos:sprite": "vault_crate",
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Why .sporos is a standard ZIP with STORE media, DEFLATE text, and rootHash = sha256(checksums.sha256) so standard sha256sum works with zero circular hashing.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "corpus/brief.md", "strength": 0.8, "label": "30-year survivability" },
+        { "type": "donorPartFor", "target": "corpus/adr_03_offline_lan_sync.md", "strength": 0.75, "label": "rootHash drives zero-code LAN join" }
+      ]
+    },
+    {
+      "@id": "corpus/adr_02_ro_crate_and_kiwix.md",
+      "@type": "ScholarlyArticle",
+      "name": "ADR-02: Borrowing RO-Crate, Kiwix & BagIt",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "donor",
+      "sporos:weight": 0.85,
+      "sporos:cluster": "architecture",
+      "sporos:trailOrder": 5,
+      "sporos:sprite": "archive_library",
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Standing on open-source shoulders: RO-Crate's flat JSON-LD @graph, Kiwix's strict offline containment & pre-baked search, and BagIt's SHA-256 manifests.",
+      "sporos:relations": [
+        { "type": "donorPartFor", "target": "corpus/adr_01_zip_container.md", "strength": 0.88, "label": "semantic + offline spine" }
+      ]
+    },
+    {
+      "@id": "corpus/adr_03_offline_lan_sync.md",
+      "@type": "TechArticle",
+      "name": "ADR-03: Zero-Cloud Classroom Projector",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "adr",
+      "sporos:weight": 0.78,
+      "sporos:cluster": "classroom",
+      "sporos:trailOrder": 6,
+      "sporos:sprite": "signal_beacon",
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Hash-matched mDNS auto-lock, Grab-the-Wheel student takeover, double-tap Whiteboard SVG notes in .sporos.notes sidecars, and Teacher Spotlight broadcast.",
+      "sporos:relations": [
+        { "type": "clarifies", "target": "corpus/adr_04_baked_overworld.md", "strength": 0.7, "label": "live classroom view sync" }
+      ]
+    },
+    {
+      "@id": "corpus/adr_04_baked_overworld.md",
+      "@type": "TechArticle",
+      "name": "ADR-04: Baked 16-Bit Overworld Art",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "adr",
+      "sporos:weight": 0.76,
+      "sporos:cluster": "classroom",
+      "sporos:trailOrder": 7,
+      "sporos:sprite": "pixel_island",
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Why custom SNES-style parallax backdrops and Wang terrain tiles are baked at authoring time (<150 KB) and auto-tiled deterministically at 60 FPS on cheap Chromebooks.",
+      "sporos:relations": [
+        { "type": "contrastsWith", "target": "corpus/adr_05_glass_box_xray.md", "strength": 0.65, "label": "playful facade vs raw inspection" }
+      ]
+    },
+    {
+      "@id": "corpus/adr_05_glass_box_xray.md",
+      "@type": "TechArticle",
+      "name": "ADR-05: Glass-Box X-Ray Mode",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "adr",
+      "sporos:weight": 0.84,
+      "sporos:cluster": "glass-box",
+      "sporos:trailOrder": 8,
+      "sporos:sprite": "prism_lens",
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Bringing back 'View Source' for the AI era: inspect live JSON-LD nodes, physics force vectors, and the hard line between deterministic code and probabilistic AI.",
+      "sporos:relations": [
+        { "type": "clarifies", "target": "corpus/build_log_human_ai.md", "strength": 0.85, "label": "auditable AI provenance" },
+        { "type": "buildsOn", "target": "corpus/adr_02_ro_crate_and_kiwix.md", "strength": 0.72, "label": "RO-Crate CreateAction runs" }
+      ]
+    },
+    {
+      "@id": "corpus/build_log_human_ai.md",
+      "@type": "DigitalDocument",
+      "name": "Human + AI Build Log (v0.1 Kinks)",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "log",
+      "sporos:weight": 0.79,
+      "sporos:cluster": "glass-box",
+      "sporos:trailOrder": 9,
+      "sporos:sprite": "forge_anvil",
+      "sporos:layer": "probabilistic",
+      "sporos:summary": "A candid case study of building Sporos v0.1 with AI: where human judgment steered architecture, and three real format kinks caught before writing Heinzel firmware.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "corpus/adr_01_zip_container.md", "strength": 0.8, "label": "solved circular rootHash kink" }
+      ]
+    },
+    {
+      "@id": "#run-brainstorm-01",
+      "@type": "CreateAction",
+      "name": "Initial Concept Exploration (Heinzel → Sporos)",
+      "instrument": "gemini:deep-analysis",
+      "object": { "@id": "seed/00_seed.md" },
+      "result": { "@id": "corpus/brief.md" },
+      "sporos:layer": "probabilistic",
+      "sporos:promptTemplate": "salvage_architecture_brainstorm_v1",
+      "sporos:humanApprovedBy": "#creator-yargnad"
+    },
+    {
+      "@id": "#run-v01-build-02",
+      "@type": "CreateAction",
+      "name": "v0.1 Spec Tightening, Zero-Dep CLI & Genesis Packaging",
+      "instrument": "antigravity:coding-agent",
+      "object": { "@id": "corpus/brief.md" },
+      "result": { "@id": "corpus/build_log_human_ai.md" },
+      "sporos:layer": "probabilistic",
+      "sporos:promptTemplate": "glass_box_v01_bootstrap",
+      "sporos:humanApprovedBy": "#creator-yargnad"
+    },
+    {
+      "@id": "#run-pack-verify-03",
+      "@type": "CreateAction",
+      "name": "Deterministic ZIP Packaging, Search Indexing & SHA-256 Checksum",
+      "instrument": "cli/sporos.mjs@0.1",
+      "object": { "@id": "./" },
+      "result": { "@id": "./" },
+      "sporos:layer": "deterministic",
+      "sporos:humanApprovedBy": "#creator-yargnad"
+    }
+  ]
+}
