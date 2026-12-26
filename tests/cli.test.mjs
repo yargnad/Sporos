@@ -9,6 +9,8 @@ import {
   validateBundle,
   inspectBundle,
   resolveGraph,
+  auditTarget,
+  initStewardship,
   unpackBundle,
   generateKeypair,
   buildZip,
@@ -173,11 +175,18 @@ test('resolves exact-hash and version-compatible cross-bundle bridges cleanly', 
     assert.equal(gExact.bridges.length, 7);
     assert.ok(gExact.bridges.every((b) => b.status === 'exact-hash'), 'all 7 pinned bridges must resolve exact-hash');
 
-    // Simulate math teacher fixing a typo in geometry-foundations (rootHash changes, bundleId stays stable)
+    // Simulate math teacher fixing a typo in geometry-foundations and re-verifying (rootHash changes, bundleId stays stable)
     const geoEditedSrc = path.join(tmp, 'geo-v2');
     fs.cpSync(GEO_DIR, geoEditedSrc, { recursive: true });
     fs.appendFileSync(path.join(geoEditedSrc, 'seed/00_seed.md'), '\n<!-- minor typo fix -->\n');
     const geoV2 = path.join(tmp, 'geometry-v2.sporos');
+    // Before re-attesting, classroom gate MUST catch the stale contentSha256!
+    assert.throws(
+      () => packBundle(geoEditedSrc, geoV2, { strict: true }),
+      /stale attestation.*changed after human verification/i
+    );
+    // Teacher refreshes hashes via attest-init while keeping existing rationales
+    initStewardship(geoEditedSrc);
     packBundle(geoEditedSrc, geoV2, { strict: true });
 
     const gCompat = resolveGraph([everyday, geoV2]);
@@ -234,4 +243,111 @@ test('supports embedded child .sporos under links/ stored uncompressed (STORE) a
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('pedagogical stewardship gate blocks unattested classroom bundles while allowing personal/commons bundles', () => {
+  const tmp = makeTmpDir();
+  try {
+    // Commons bundle (genesis) packs freely without stewardship.json and reports unattested honestly
+    const genOut = path.join(tmp, 'genesis.sporos');
+    const genPack = packBundle(GENESIS_DIR, genOut, { strict: true });
+    assert.equal(genPack.stewardStatus, 'unattested');
+    const genVal = validateBundle(genOut, { strict: true });
+    assert.equal(genVal.audit.audience, 'commons');
+    assert.equal(genVal.audit.classroomGatePassed, true);
+
+    // Forcing --classroom on genesis without stewardship.json MUST block
+    assert.throws(
+      () => packBundle(GENESIS_DIR, path.join(tmp, 'genesis-class.sporos'), { classroom: true }),
+      /Classroom Stewardship Gate FAILED/
+    );
+
+    // Classroom bundle missing stewardship.json MUST block
+    const unattestedClassroom = path.join(tmp, 'unattested-classroom');
+    fs.cpSync(EVERYDAY_DIR, unattestedClassroom, { recursive: true });
+    fs.rmSync(path.join(unattestedClassroom, 'stewardship.json'));
+    assert.throws(
+      () => packBundle(unattestedClassroom, path.join(tmp, 'blocked.sporos'), { strict: true }),
+      /requires "stewardship.json"/
+    );
+
+    // Valid classroom bundle packs with Grade A (100/100) and steward-verified status
+    const validClassroom = path.join(tmp, 'everyday.sporos');
+    const packRes = packBundle(EVERYDAY_DIR, validClassroom, { strict: true });
+    assert.equal(packRes.stewardStatus, 'steward-verified');
+    assert.equal(packRes.auditScore, 100);
+    assert.equal(packRes.auditGrade, 'A');
+
+    const audited = auditTarget(validClassroom);
+    assert.equal(audited.stewardStatus, 'steward-verified');
+    assert.equal(audited.classroomGatePassed, true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('classroom gate enforces AI comprehension checks, detects stale hashes, and blocks open critical gaps', () => {
+  const tmp = makeTmpDir();
+  try {
+    // 1. AI-assisted (probabilistic) spore without passed comprehensionCheck MUST fail
+    const noCheckDir = path.join(tmp, 'no-comp-check');
+    fs.cpSync(EVERYDAY_DIR, noCheckDir, { recursive: true });
+    const stewPath1 = path.join(noCheckDir, 'stewardship.json');
+    const stew1 = JSON.parse(fs.readFileSync(stewPath1, 'utf8'));
+    const solarAtt = stew1.attestations.find((a) => a.sporeId === 'corpus/solar_panel_tilt.md');
+    solarAtt.comprehensionCheck.status = 'pending';
+    fs.writeFileSync(stewPath1, JSON.stringify(stew1, null, 2));
+
+    assert.throws(
+      () => packBundle(noCheckDir, path.join(tmp, 'no-check.sporos')),
+      /comprehensionCheck/
+    );
+
+    // 2. Open critical gap MUST block classroom packing
+    const critGapDir = path.join(tmp, 'crit-gap');
+    fs.cpSync(EVERYDAY_DIR, critGapDir, { recursive: true });
+    const stewPath2 = path.join(critGapDir, 'stewardship.json');
+    const stew2 = JSON.parse(fs.readFileSync(stewPath2, 'utf8'));
+    stew2.gaps.push({
+      id: 'gap-missing-safety-note',
+      category: 'accuracy',
+      severity: 'critical',
+      description: 'Missing critical load-factor safety margin warning.',
+      status: 'open',
+    });
+    fs.writeFileSync(stewPath2, JSON.stringify(stew2, null, 2));
+
+    assert.throws(
+      () => packBundle(critGapDir, path.join(tmp, 'crit-gap.sporos')),
+      /unresolved critical syllabus gap/i
+    );
+
+    // 3. Intentionally-deferred gap without resolutionNote MUST block, with resolutionNote MUST pass
+    stew2.gaps[stew2.gaps.length - 1].status = 'intentionally-deferred';
+    fs.writeFileSync(stewPath2, JSON.stringify(stew2, null, 2));
+    assert.throws(
+      () => packBundle(critGapDir, path.join(tmp, 'deferred-no-note.sporos')),
+      /resolutionNote/
+    );
+
+    stew2.gaps[stew2.gaps.length - 1].resolutionNote = 'Covered directly in our supervised workshop safety lab before students build.';
+    fs.writeFileSync(stewPath2, JSON.stringify(stew2, null, 2));
+    const okRes = packBundle(critGapDir, path.join(tmp, 'deferred-ok.sporos'));
+    assert.equal(okRes.stewardStatus, 'steward-verified');
+
+    // 4. Short/lazy placeholder rationale (<20 chars or TODO:) MUST block
+    const lazyDir = path.join(tmp, 'lazy');
+    fs.cpSync(EVERYDAY_DIR, lazyDir, { recursive: true });
+    const stewPath3 = path.join(lazyDir, 'stewardship.json');
+    const stew3 = JSON.parse(fs.readFileSync(stewPath3, 'utf8'));
+    stew3.attestations[0].rationale = 'looks fine';
+    fs.writeFileSync(stewPath3, JSON.stringify(stew3, null, 2));
+    assert.throws(
+      () => packBundle(lazyDir, path.join(tmp, 'lazy.sporos')),
+      /rationale/i
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 

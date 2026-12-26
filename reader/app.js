@@ -254,9 +254,13 @@ function rebuildWorkspace({ switchView = null, startAttract = false, keepCamera 
   state.trailIndex = -1;
   updateTrailLabel();
 
-  // Topbar title & verification summary
+  // Topbar title & verification + pedagogical stewardship summary
   const allVerified = state.bundles.every((b) => b.integrityStatus === 'verified' || b.integrityStatus === 'verified-sealed');
   const anyTampered = state.bundles.some((b) => b.integrityStatus === 'tampered');
+  const anyStale = state.bundles.some((b) => b.audit?.stewardStatus === 'stale');
+  const anyFailedClassroom = state.bundles.some((b) => b.audit?.enforceClassroom && !b.audit?.classroomGatePassed);
+  const allStewardVerified = state.bundles.every((b) => b.audit?.stewardStatus === 'steward-verified');
+
   dom.bundleTitle.textContent = state.bundles.length > 1
     ? `${state.bundles.length} Linked Bundles`
     : (active.rootEntity.name || active.filename);
@@ -265,11 +269,28 @@ function rebuildWorkspace({ switchView = null, startAttract = false, keepCamera 
   if (anyTampered) {
     dom.verifyBadge.textContent = 'Tampered!';
     dom.verifyBadge.classList.add('bad');
+    dom.verifyBadge.title = 'SHA-256 checksum mismatch detected. Click to inspect Audit.';
+  } else if (anyStale) {
+    dom.verifyBadge.textContent = 'Stale Attestation!';
+    dom.verifyBadge.classList.add('warn');
+    dom.verifyBadge.title = 'A spore changed after human verification. Click to inspect Audit.';
+  } else if (anyFailedClassroom) {
+    dom.verifyBadge.textContent = 'Unattested Classroom!';
+    dom.verifyBadge.classList.add('warn');
+    dom.verifyBadge.title = 'Classroom bundle has incomplete human stewardship attestation. Click to inspect Audit.';
+  } else if (allVerified && allStewardVerified) {
+    dom.verifyBadge.textContent = state.bundles.length > 1
+      ? `${state.bundles.length} Steward Verified`
+      : `Steward Verified · ${active.audit.grade}`;
+    dom.verifyBadge.classList.add('ok');
+    dom.verifyBadge.title = `Human-verified (${active.audit.score}/100, Grade ${active.audit.grade}) + SHA-256 verified. Click for Audit report.`;
   } else if (allVerified) {
     dom.verifyBadge.textContent = state.bundles.length > 1 ? `All ${state.bundles.length} Verified` : 'SHA-256 Verified';
     dom.verifyBadge.classList.add('ok');
+    dom.verifyBadge.title = `SHA-256 verified · Audience: ${active.audit?.audience || 'personal'} (${active.audit?.stewardStatus || 'unattested'}). Click for Audit report.`;
   } else {
     dom.verifyBadge.textContent = 'Unverified';
+    dom.verifyBadge.title = 'Missing checksums.sha256. Click to inspect Audit.';
   }
 
   renderWorkspaceDock();
@@ -677,12 +698,22 @@ function openDrawerForSpore(bundle, entity) {
   const entry = bundle.entries.get(id);
   const layer = entity['sporos:layer'] || 'deterministic';
 
+  const att = bundle.audit?.attestationBySporeId?.get(id) || null;
+  const stewardTag = att?.status === 'human-verified'
+    ? { text: 'Steward Verified ✓', cls: 'deterministic' }
+    : att?.status === 'stale'
+      ? { text: 'Stale Attestation ⚠', cls: 'probabilistic' }
+      : bundle.audit?.enforceClassroom
+        ? { text: 'Unattested ⚠', cls: 'probabilistic' }
+        : null;
+
   dom.drawerMeta.innerHTML = '';
   const tags = [
     { text: bundle.rootEntity.name || bundle.bundleId, cls: '' },
     { text: entity['sporos:role'] || 'spore', cls: '' },
     { text: `PWR ${Math.round((entity['sporos:weight'] ?? 0.5) * 100)}`, cls: '' },
     { text: layer, cls: layer },
+    stewardTag,
     entry ? { text: `${entry.method === 0 ? 'STORE' : 'DEFLATE'} · ${(entry.uncompressedSize / 1024).toFixed(1)} KB`, cls: '' } : null,
   ].filter(Boolean);
 
@@ -695,6 +726,52 @@ function openDrawerForSpore(bundle, entity) {
 
   dom.drawerTitle.textContent = entity.name || id;
   dom.drawerBody.innerHTML = renderMarkdown(rawMd);
+
+  if (att && (att.rationale || att.status === 'stale')) {
+    const box = document.createElement('div');
+    const isWarn = att.status !== 'human-verified';
+    box.className = `steward-note ${isWarn ? 'warn' : ''}`.trim();
+
+    const hdr = document.createElement('div');
+    hdr.className = 'steward-note-header';
+    const stewardName = bundle.audit?.steward?.name || att.stewardId || 'Steward';
+    const leftLbl = document.createElement('span');
+    leftLbl.textContent = isWarn
+      ? `Steward Review (${att.status})`
+      : `Steward's Note`;
+    const rightLbl = document.createElement('span');
+    rightLbl.textContent = isWarn ? 'Hash Drift / Pending' : `Verified by ${stewardName}`;
+    hdr.appendChild(leftLbl);
+    hdr.appendChild(rightLbl);
+    box.appendChild(hdr);
+
+    if (att.rationale) {
+      const p = document.createElement('p');
+      p.className = 'steward-note-body';
+      p.textContent = att.rationale;
+      box.appendChild(p);
+    }
+
+    if (att.comprehensionCheck && att.comprehensionCheck.status === 'passed') {
+      const det = document.createElement('details');
+      det.className = 'steward-check';
+      const sum = document.createElement('summary');
+      sum.textContent = '✓ AI Audited — Steward Comprehension Check';
+      det.appendChild(sum);
+      const qa = document.createElement('div');
+      qa.className = 'steward-check-qa';
+      const qEl = document.createElement('div');
+      qEl.textContent = `Q: ${att.comprehensionCheck.prompt}`;
+      const aEl = document.createElement('div');
+      aEl.textContent = `A: ${att.comprehensionCheck.humanResponse}`;
+      qa.appendChild(qEl);
+      qa.appendChild(aEl);
+      det.appendChild(qa);
+      box.appendChild(det);
+    }
+
+    dom.drawerBody.prepend(box);
+  }
 
   dom.drawerLinks.innerHTML = '';
   const chips = [];
@@ -945,6 +1022,30 @@ function updateXrayPanel() {
       ? `// Live Physics Forces (${node.bundleId})\n// pos=(${node.x.toFixed(1)}, ${node.y.toFixed(1)}) vel=(${node.vx.toFixed(2)}, ${node.vy.toFixed(2)})\n// gravity=(${node.forces.gx.toFixed(2)}, ${node.forces.gy.toFixed(2)}) spring=(${node.forces.sx.toFixed(2)}, ${node.forces.sy.toFixed(2)})\n\n`
       : '';
     dom.xrayContent.textContent = vecLine + JSON.stringify(entity, null, 2);
+  } else if (state.xrayTab === 'audit') {
+    const ordered = [active, ...state.bundles.filter((b) => b.bundleId !== active.bundleId)];
+    const reports = ordered.map((b) => ({
+      bundleId: b.bundleId,
+      name: b.rootEntity.name || b.filename,
+      audience: b.audit?.audience || 'personal',
+      gradeLevel: b.audit?.gradeLevel || null,
+      steward: b.audit?.steward || null,
+      stewardStatus: b.audit?.stewardStatus || 'unattested',
+      classroomGatePassed: b.audit?.classroomGatePassed ?? true,
+      completenessGrade: b.audit ? `${b.audit.grade} (${b.audit.score}/100)` : null,
+      pillars: b.audit?.pillars || null,
+      learningObjectives: b.audit?.learningObjectives || [],
+      gaps: b.audit?.gaps || [],
+      gateErrors: b.audit?.gateErrors || [],
+      spores: (b.audit?.sporeStatuses || []).map((s) => ({
+        sporeId: s.sporeId,
+        layer: s.layer,
+        status: s.status,
+        sha256Fresh: s.fresh,
+        aiComprehension: s.comprehensionCheck?.status || null,
+      })),
+    }));
+    dom.xrayContent.textContent = JSON.stringify(ordered.length === 1 ? reports[0] : reports, null, 2);
   } else if (state.xrayTab === 'bridges') {
     dom.xrayContent.textContent = JSON.stringify({
       openBundles: state.bundles.map((b) => ({ bundleId: b.bundleId, name: b.rootEntity.name, rootHash: b.rootHash })),
@@ -1682,6 +1783,13 @@ dom.xrayTabs.forEach((tab) => {
     state.xrayTab = tab.dataset.xrayTab;
     updateXrayPanel();
   });
+});
+
+dom.verifyBadge.addEventListener('click', () => {
+  stopAttractMode();
+  state.xrayTab = 'audit';
+  dom.xrayTabs.forEach((t) => t.classList.toggle('active', t.dataset.xrayTab === 'audit'));
+  setXray(true);
 });
 
 dom.btnCopyPrime.addEventListener('click', async () => {

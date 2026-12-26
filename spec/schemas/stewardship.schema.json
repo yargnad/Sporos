@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sporos.org/schemas/v0.3/stewardship.schema.json",
+  "title": "Sporos Pedagogical Stewardship & Audit Record (v0.3)",
+  "description": "Glass-box human attestation, creator comprehension checks, and bidirectional syllabus gap audit bound by per-spore contentSha256 digests.",
+  "type": "object",
+  "required": ["schemaVersion", "audience", "steward", "attestations", "gaps"],
+  "properties": {
+    "schemaVersion": { "const": "0.3" },
+    "audience": {
+      "type": "string",
+      "enum": ["personal", "classroom", "commons"]
+    },
+    "gradeLevel": {
+      "type": "string",
+      "description": "Target learner band (e.g., 'Grades 7-10', 'High School CS', 'Adult Self-Study')."
+    },
+    "learningObjectives": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 10 }
+    },
+    "steward": {
+      "type": "object",
+      "required": ["id", "name", "role"],
+      "properties": {
+        "id": { "type": "string", "minLength": 2 },
+        "name": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "minLength": 2 }
+      }
+    },
+    "attestations": {
+      "type": "array",
+      "description": "Per-spore human verification records bound to exact file contentSha256 digests.",
+      "items": {
+        "type": "object",
+        "required": ["sporeId", "status", "contentSha256", "rationale", "verifiedAt", "stewardId"],
+        "properties": {
+          "sporeId": { "type": "string", "minLength": 1 },
+          "status": {
+            "type": "string",
+            "enum": ["human-authored", "human-verified", "unreviewed-ai"]
+          },
+          "contentSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 hex digest of the spore file at verification time; detects post-verification drift."
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 20,
+            "description": "Human explanation of why this concept belongs in the syllabus and what understanding or misconception it addresses."
+          },
+          "comprehensionCheck": {
+            "type": "object",
+            "required": ["prompt", "humanResponse", "status"],
+            "properties": {
+              "prompt": { "type": "string", "minLength": 15 },
+              "humanResponse": { "type": "string", "minLength": 20 },
+              "status": {
+                "type": "string",
+                "enum": ["pending", "passed", "needs-revision"]
+              }
+            }
+          },
+          "verifiedAt": { "type": "string" },
+          "stewardId": { "type": "string" }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "description": "Bidirectional syllabus completeness gaps surfaced by AI critic or deterministic audit, with explicit human resolutions.",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "severity", "description", "status"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "category": {
+            "type": "string",
+            "enum": [
+              "prerequisite",
+              "accuracy",
+              "misconception",
+              "real-world-grounding",
+              "accessibility",
+              "citation",
+              "hands-on-activity",
+              "scope"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "recommended", "advisory"]
+          },
+          "description": { "type": "string", "minLength": 10 },
+          "status": {
+            "type": "string",
+            "enum": ["open", "addressed", "intentionally-deferred"]
+          },
+          "resolutionNote": {
+            "type": "string",
+            "description": "Human explanation of how the gap was filled or why it was intentionally deferred for this grade level."
+          },
+          "resolvedAt": { "type": "string" }
+        }
+      }
+    },
+    "criticNotes": {
+      "type": "object",
+      "description": "Optional summary from an AI curriculum reviewer pass.",
+      "properties": {
+        "instrument": { "type": "string" },
+        "reviewedAt": { "type": "string" },
+        "strengths": { "type": "array", "items": { "type": "string" } },
+        "suggestions": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

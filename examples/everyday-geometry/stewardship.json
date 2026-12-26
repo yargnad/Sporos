@@ -1,0 +1,90 @@
+{
+  "schemaVersion": "0.3",
+  "audience": "classroom",
+  "gradeLevel": "Grades 8–10 Applied Geometry",
+  "learningObjectives": [
+    "Connect abstract theorems from Geometry Foundations to tangible decisions in carpentry, clean energy, accessibility, food economics, and music.",
+    "Verify a 90° corner using the 3-4-5 method and calculate safe 1:12 ADA wheelchair ramp lengths.",
+    "Predict how solar tilt angles and shallow rigging angles change effective irradiance and rope tension via cosine and sine.",
+    "Evaluate real-world value and enclosure efficiency using quadratic πr² scaling and link audio pitch to unit-circle phase stepping."
+  ],
+  "steward": {
+    "id": "#creator-yargnad",
+    "name": "yargnad",
+    "role": "Curriculum Architect"
+  },
+  "attestations": [
+    {
+      "sporeId": "seed/00_seed.md",
+      "status": "human-verified",
+      "contentSha256": "f2fd9d0211f9ba3760e3ff13748d4747b5751ff766db52b5e9c6bb2106fa9bc9",
+      "rationale": "Answers the classic 'when will I ever use this?' question up front by showing every everyday craft card links straight to its underlying theorem in Geometry Foundations.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/roof_framing_and_stairs.md",
+      "status": "human-verified",
+      "contentSha256": "457a5de9dd312df1bce2c3558eaec95a6f4f0fd2dfb11738a3aceea9ac5cc630",
+      "rationale": "Gives hands-on learners an immediate physical craft anchor—squaring a deck frame with a tape measure and cutting stair stringers—before abstract algebra enters.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/solar_panel_tilt.md",
+      "status": "human-verified",
+      "contentSha256": "b4e5a0cd632cad2d5ec2a4904555713dec8caf6c0a01e539ce633a57b17e1c85",
+      "rationale": "Turns cosine projection into a climate and energy engineering problem students care about; AI assisted with latitude/insolation synthesis and I checked the cosine law and ±15° seasonal rule manually.",
+      "comprehensionCheck": {
+        "prompt": "If a student asks why a flat horizontal solar panel still produces power in winter instead of zero, and why tilting by latitude + 15° helps most at winter solstice, how do you verify and explain the geometry?",
+        "humanResponse": "A horizontal panel at 40°N receives winter solstice noon sun at roughly 26.5° elevation (incidence angle 63.5° from normal), so cos(63.5°) ≈ 0.45—it still captures ~45% of direct beam plus diffuse sky light, not zero. Tilting up toward ~55° brings incidence close to 0° (cos 0° = 1.0), dramatically boosting direct noon interception while shedding snow.",
+        "status": "passed",
+        "evaluatedBy": "steward-self-review"
+      },
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/pizza_and_garden_beds.md",
+      "status": "human-verified",
+      "contentSha256": "3c57487ae8c3d4d80a347e6e4752538067e9735f92f3f0eb9133ea2bb58cea26",
+      "rationale": "Uses an unforgettable dinner-table math paradox (one 18-inch vs two 12-inch pizzas) to make quadratic area scaling intuitive and memorable for middle and high schoolers.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/ramps_and_rigging.md",
+      "status": "human-verified",
+      "contentSha256": "ec49faf5953116dba7863c654e8ed1b1714736dccef2b5e4f063d952bb71b9a3",
+      "rationale": "Demonstrates high-stakes safety geometry—universal ADA wheelchair accessibility slopes and why pulling a hammock line nearly flat creates catastrophic tension spikes.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/synth_waves_and_audio.md",
+      "status": "human-verified",
+      "contentSha256": "41e3d768c6691839bb2e43cc77746db19a8a97426caadaaea0bea4e5b2baa5bf",
+      "rationale": "Hooks musically inclined learners by revealing that every synth bassline and chord progression is literally a point stepping around the unit circle in radians.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gap-hands-on-lab-sheets",
+      "category": "assessment",
+      "severity": "advisory",
+      "description": "Includes conceptual transmutations and worked calculations, but leaves physical ruler/protractor classroom lab handouts to the local teacher's sidecar notes.",
+      "status": "intentionally-deferred",
+      "resolutionNote": "Intentionally kept out of the core immutable bundle so teachers adapt hands-on measurements to their classroom's actual ramps, roofs, and latitude using .sporos.notes."
+    },
+    {
+      "id": "gap-solar-diffuse-irradiance",
+      "category": "misconception",
+      "severity": "important",
+      "description": "Students may over-apply pure cos(θ) beam math and assume cloudy days or flat panels yield zero output.",
+      "status": "addressed",
+      "resolutionNote": "Clarified direct beam vs diffuse sky light in the steward comprehension check and classroom discussion note for solar_panel_tilt.md."
+    }
+  ]
+}

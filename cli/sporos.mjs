@@ -20,6 +20,7 @@ const STORE_EXTENSIONS = new Set([
 ]);
 
 const VALID_STATES = new Set(['captured', 'scouted', 'hydrated', 'dormant']);
+const VALID_AUDIENCES = new Set(['personal', 'classroom', 'commons']);
 const VALID_VIEWS = new Set(['spill', 'cards', 'overworld', 'cosmos', 'relations']);
 const VALID_ROLES = new Set(['seed', 'brief', 'adr', 'source', 'donor', 'note', 'log']);
 const VALID_RELATIONS = new Set([
@@ -417,6 +418,9 @@ export function validateManifest(manifest, availablePaths, { strict = false } = 
       errors.push('manifest.json "sporos:bundleId" must match /^[a-z0-9][a-z0-9:._-]{2,80}$/.');
     }
   }
+  if (manifest['sporos:audience'] !== undefined && !VALID_AUDIENCES.has(manifest['sporos:audience'])) {
+    errors.push(`manifest.json "sporos:audience" must be one of: ${[...VALID_AUDIENCES].join(', ')}.`);
+  }
   if (manifest['sporos:parentHash'] !== undefined && !/^sha256:[a-f0-9]{64}$/.test(manifest['sporos:parentHash'])) {
     errors.push('manifest.json "sporos:parentHash" must match /^sha256:[a-f0-9]{64}$/.');
   }
@@ -612,13 +616,310 @@ function walkDir(rootDir, currentDir = rootDir, result = new Map()) {
   return result;
 }
 
-export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#creator-1', strict = false, embedPaths = [] } = {}) {
+// ============================================================================
+// Pedagogical Stewardship Verification & 5-Pillar Completeness Grader (v0.3)
+// ============================================================================
+export function evaluateStewardshipAndCompleteness(manifest, fileMap, { classroom = false } = {}) {
+  const audience = manifest?.['sporos:audience'] || 'personal';
+  const enforceClassroom = Boolean(classroom || audience === 'classroom');
+  const gateErrors = [];
+  const pointers = [];
+
+  const spores = (manifest?.['@graph'] || []).filter((n) => {
+    const id = n['@id'];
+    return id && id !== './' && !id.startsWith('#') && fileMap.has(id);
+  });
+
+  // Parse optional stewardship.json
+  let stewardship = null;
+  if (fileMap.has('stewardship.json')) {
+    try {
+      stewardship = JSON.parse(fileMap.get('stewardship.json').toString('utf8'));
+    } catch (err) {
+      gateErrors.push(`stewardship.json parse error: ${err.message}`);
+    }
+  } else if (enforceClassroom) {
+    gateErrors.push('Classroom bundle requires "stewardship.json" proving human review, rationales, and comprehension checks (run `sporos attest-init <dir>` to start).');
+  }
+
+  // Evaluate per-spore human attestations & contentSha256 freshness
+  const attById = new Map();
+  if (stewardship && Array.isArray(stewardship.attestations)) {
+    for (const att of stewardship.attestations) {
+      if (att?.sporeId) attById.set(att.sporeId, att);
+    }
+  }
+
+  let verifiedCount = 0;
+  let staleCount = 0;
+  let unreviewedAiCount = 0;
+  const sporeReports = [];
+
+  for (const spore of spores) {
+    const id = spore['@id'];
+    const layer = spore['sporos:layer'] || 'deterministic';
+    const actualSha = sha256Hex(fileMap.get(id));
+    const att = attById.get(id) || null;
+
+    let state = 'missing';
+    let issue = null;
+
+    if (!att) {
+      state = 'missing';
+      if (layer === 'probabilistic') unreviewedAiCount++;
+      issue = 'Missing human stewardship attestation.';
+      if (enforceClassroom) gateErrors.push(`Classroom gate: spore "${id}" has no entry in stewardship.json.`);
+    } else if (att.status === 'unreviewed-ai') {
+      state = 'unreviewed-ai';
+      unreviewedAiCount++;
+      issue = 'Marked as unreviewed AI draft.';
+      if (enforceClassroom) gateErrors.push(`Classroom gate: AI-drafted spore "${id}" is still "unreviewed-ai".`);
+    } else if (att.contentSha256 !== actualSha) {
+      state = 'stale';
+      staleCount++;
+      issue = `Spore changed after verification (expected ${att.contentSha256?.slice(0, 10)}…, actual ${actualSha.slice(0, 10)}…). Re-verify!`;
+      if (enforceClassroom) gateErrors.push(`Classroom gate: stale attestation on "${id}" — content changed after human verification.`);
+    } else if (!att.rationale || att.rationale.trim().length < 20) {
+      state = 'weak-rationale';
+      issue = 'Human rationale must be at least 20 characters explaining why this concept belongs.';
+      if (enforceClassroom) gateErrors.push(`Classroom gate: "${id}" needs a substantive human rationale (>= 20 chars).`);
+    } else if (layer === 'probabilistic') {
+      const cc = att.comprehensionCheck;
+      if (!cc || cc.status !== 'passed' || !cc.prompt || cc.prompt.trim().length < 15 || !cc.humanResponse || cc.humanResponse.trim().length < 20) {
+        state = 'missing-comprehension';
+        unreviewedAiCount++;
+        issue = 'AI-assisted spore requires a passed comprehensionCheck (prompt + creator verification response >= 20 chars).';
+        if (enforceClassroom) gateErrors.push(`Classroom gate: AI-assisted spore "${id}" has not passed its creator comprehensionCheck.`);
+      } else {
+        state = 'verified';
+        verifiedCount++;
+      }
+    } else {
+      state = 'verified';
+      verifiedCount++;
+    }
+
+    sporeReports.push({
+      sporeId: id,
+      name: spore.name || id,
+      layer,
+      status: state,
+      rationale: att?.rationale || null,
+      comprehensionPassed: att?.comprehensionCheck?.status === 'passed',
+      issue,
+    });
+  }
+
+  // Evaluate syllabus gaps
+  const gaps = Array.isArray(stewardship?.gaps) ? stewardship.gaps : [];
+  let openCriticalGaps = 0;
+  let openAdvisoryGaps = 0;
+  for (const g of gaps) {
+    if (g.status === 'open') {
+      if (g.severity === 'critical') {
+        openCriticalGaps++;
+        if (enforceClassroom) gateErrors.push(`Classroom gate: unresolved critical syllabus gap "${g.id}": ${g.description}`);
+      } else {
+        openAdvisoryGaps++;
+      }
+    } else if ((g.status === 'addressed' || g.status === 'intentionally-deferred') && (!g.resolutionNote || g.resolutionNote.trim().length < 10)) {
+      if (enforceClassroom) gateErrors.push(`Classroom gate: resolved gap "${g.id}" must include a human resolutionNote (>= 10 chars).`);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 5-Pillar Completeness Grader (100 points total)
+  // --------------------------------------------------------------------------
+  const totalSpores = Math.max(1, spores.length);
+
+  // Pillar 1: Human Stewardship (30 pts)
+  const stewardshipScore = stewardship
+    ? Math.round((verifiedCount / totalSpores) * 30)
+    : 0;
+  if (verifiedCount < spores.length) {
+    pointers.push(`Verify ${spores.length - verifiedCount} unattested/stale spore(s) in stewardship.json so learners and peers can audit human ownership.`);
+  }
+  if (staleCount > 0) {
+    pointers.push(`${staleCount} spore(s) were modified after verification (contentSha256 drift) — review changes and re-attest.`);
+  }
+
+  // Pillar 2: Relational Density (20 pts) — flag isolated orphan spores!
+  const connected = new Set();
+  for (const s of spores) {
+    for (const r of s['sporos:relations'] || []) {
+      connected.add(s['@id']);
+      if (!r.targetBundle) connected.add(r.target);
+    }
+  }
+  const orphans = spores.filter((s) => !connected.has(s['@id']) && s['sporos:role'] !== 'seed');
+  const connectedRatio = spores.length <= 1 ? 1 : (spores.length - orphans.length) / spores.length;
+  const relationalScore = Math.round(connectedRatio * 20);
+  if (orphans.length > 0) {
+    pointers.push(`Orphan spore(s) with no relationships: ${orphans.map((o) => o['@id']).join(', ')} — link them to prerequisites or examples.`);
+  }
+
+  // Pillar 3: Real-World Grounding (20 pts) — cross-bundle links, transmutations, or applied anchors
+  const crossLinks = spores.flatMap((s) => (s['sporos:relations'] || []).filter((r) => Boolean(r.targetBundle)));
+  const transmutations = crossLinks.filter((r) => Boolean(r.transmutation));
+  const hasLinkedBundles = Array.isArray(manifest?.['sporos:linkedBundles']) && manifest['sporos:linkedBundles'].length > 0;
+  let groundingScore = 0;
+  if (transmutations.length > 0) groundingScore = 20;
+  else if (crossLinks.length > 0 || hasLinkedBundles) groundingScore = 15;
+  else {
+    // Check if spores contain concrete applied examples or numbers/diagrams in corpus
+    const appliedSpores = spores.filter((s) => {
+      const txt = fileMap.get(s['@id'])?.toString('utf8') || '';
+      return /example|real[- ]world|everyday|application|craft|field trick/i.test(txt);
+    });
+    groundingScore = Math.min(14, Math.round((appliedSpores.length / totalSpores) * 14));
+    pointers.push('Add cross-bundle foreign keys (`sporos:linkedBundles` + `transmutation`) so learners see how these concepts apply in everyday life.');
+  }
+
+  // Pillar 4: Pedagogical Progression (15 pts) — seed, 4-section PRIME.md, Guided Trail, objectives
+  let progressionScore = 0;
+  const hasSeed = spores.some((s) => s['sporos:role'] === 'seed');
+  const trailCount = spores.filter((s) => Number.isInteger(s['sporos:trailOrder'])).length;
+  const primeText = fileMap.get('PRIME.md')?.toString('utf8') || '';
+  const hasFourPrimeSections = (primeText.match(/^##\s+/gm) || []).length >= 4;
+  const hasObjectives = Array.isArray(stewardship?.learningObjectives) && stewardship.learningObjectives.length > 0;
+  if (hasSeed) progressionScore += 4;
+  else pointers.push('Add a central `seed/00_seed.md` spore defining the unit’s core question.');
+  if (trailCount >= Math.min(spores.length, 3)) progressionScore += 5;
+  else pointers.push('Assign `sporos:trailOrder` numbers to spores so students have a clear Guided Trail.');
+  if (hasFourPrimeSections) progressionScore += 3;
+  else pointers.push('Structure `PRIME.md` with the 4 standard sections (Seed, Unsolved Seam, Inventory, Provenance).');
+  if (hasObjectives) progressionScore += 3;
+  else pointers.push('Add explicit `learningObjectives` to `stewardship.json` to clarify what students should walk away knowing.');
+
+  // Pillar 5: Gap Audit & Offline Hygiene (15 pts)
+  const offlineWarnings = checkOfflineContainment(fileMap);
+  let hygieneScore = offlineWarnings.length === 0 ? 8 : 2;
+  if (openCriticalGaps === 0 && gaps.length > 0) hygieneScore += 7;
+  else if (openCriticalGaps === 0) {
+    hygieneScore += 4;
+    pointers.push('Log at least one reviewed curriculum gap or intentionally-deferred topic in `stewardship.json` (`gaps[]`) to show scope boundaries.');
+  } else {
+    pointers.push(`Resolve ${openCriticalGaps} open critical gap(s) in stewardship.json before sealing for classroom use.`);
+  }
+
+  const totalScore = Math.min(100, stewardshipScore + relationalScore + groundingScore + progressionScore + hygieneScore);
+  const grade = totalScore >= 90 ? 'A' : totalScore >= 80 ? 'B' : totalScore >= 70 ? 'C' : totalScore >= 60 ? 'D' : 'F';
+
+  const stewardStatus = !stewardship
+    ? 'unattested'
+    : (gateErrors.length === 0 && verifiedCount === spores.length && staleCount === 0 && openCriticalGaps === 0)
+      ? 'steward-verified'
+      : (staleCount > 0 ? 'stale' : 'incomplete');
+
+  return {
+    audience,
+    enforceClassroom,
+    classroomGatePassed: gateErrors.length === 0,
+    stewardStatus,
+    score: totalScore,
+    grade,
+    pillars: {
+      humanStewardship: { score: stewardshipScore, max: 30, verified: verifiedCount, total: spores.length, stale: staleCount },
+      relationalDensity: { score: relationalScore, max: 20, orphans: orphans.map((o) => o['@id']) },
+      realWorldGrounding: { score: groundingScore, max: 20, crossBundleLinks: crossLinks.length, transmutations: transmutations.length },
+      pedagogicalProgression: { score: progressionScore, max: 15, trailCount, hasSeed, hasObjectives },
+      gapAndOfflineHygiene: { score: hygieneScore, max: 15, openCriticalGaps, openAdvisoryGaps, offlineWarnings: offlineWarnings.length },
+    },
+    steward: stewardship?.steward || null,
+    gradeLevel: stewardship?.gradeLevel || null,
+    learningObjectives: stewardship?.learningObjectives || [],
+    spores: sporeReports,
+    gaps,
+    criticNotes: stewardship?.criticNotes || null,
+    gateErrors,
+    pointers,
+  };
+}
+
+export function auditTarget(targetPath, { classroom = false } = {}) {
+  const stat = fs.statSync(targetPath);
+  let fileMap;
+  if (stat.isDirectory()) {
+    fileMap = walkDir(targetPath);
+  } else {
+    const entries = parseZip(fs.readFileSync(targetPath));
+    fileMap = new Map([...entries.entries()].map(([k, v]) => [k, v.data]));
+  }
+  if (!fileMap.has('manifest.json')) {
+    throw new Error(`Missing manifest.json in ${targetPath}`);
+  }
+  const manifest = JSON.parse(fileMap.get('manifest.json').toString('utf8'));
+  return evaluateStewardshipAndCompleteness(manifest, fileMap, { classroom });
+}
+
+export function initStewardship(sourceDir, { stewardName = 'Teacher / Author', stewardId = '#creator-1', gradeLevel = 'Grades 7-10' } = {}) {
+  const fileMap = walkDir(sourceDir);
+  if (!fileMap.has('manifest.json')) {
+    throw new Error(`Missing manifest.json in ${sourceDir}`);
+  }
+  const manifest = JSON.parse(fileMap.get('manifest.json').toString('utf8'));
+  const spores = (manifest['@graph'] || []).filter((n) => {
+    const id = n['@id'];
+    return id && id !== './' && !id.startsWith('#') && fileMap.has(id);
+  });
+
+  const existingPath = path.join(sourceDir, 'stewardship.json');
+  const existing = fs.existsSync(existingPath) ? JSON.parse(fs.readFileSync(existingPath, 'utf8')) : null;
+  const existingById = new Map((existing?.attestations || []).map((a) => [a.sporeId, a]));
+
+  const attestations = spores.map((s) => {
+    const id = s['@id'];
+    const actualSha = sha256Hex(fileMap.get(id));
+    const layer = s['sporos:layer'] || 'deterministic';
+    const prev = existingById.get(id);
+    if (prev && prev.contentSha256 === actualSha) return prev;
+    return {
+      sporeId: id,
+      status: layer === 'probabilistic' ? 'unreviewed-ai' : 'human-verified',
+      contentSha256: actualSha,
+      rationale: prev?.rationale || `TODO: Explain in your own words why "${s.name || id}" belongs in this unit and what misconception it corrects.`,
+      ...(layer === 'probabilistic' ? {
+        comprehensionCheck: prev?.comprehensionCheck || {
+          prompt: `Verify the core claim(s) in "${s.name || id}" against primary sources and explain how you would field a student follow-up question.`,
+          humanResponse: 'TODO: Write your verification response after reviewing the spore text.',
+          status: 'pending',
+        },
+      } : {}),
+      verifiedAt: new Date().toISOString(),
+      stewardId,
+    };
+  });
+
+  const doc = {
+    schemaVersion: '0.3',
+    audience: manifest['sporos:audience'] || 'classroom',
+    gradeLevel: existing?.gradeLevel || gradeLevel,
+    learningObjectives: existing?.learningObjectives || [
+      'TODO: State one concrete thing learners should be able to explain or build after exploring this .sporos.',
+    ],
+    steward: existing?.steward || { id: stewardId, name: stewardName, role: 'Syllabus Steward' },
+    attestations,
+    gaps: existing?.gaps || [
+      {
+        id: 'gap-scope-boundary',
+        category: 'scope',
+        severity: 'advisory',
+        description: 'Document prerequisite skills or advanced extensions intentionally deferred outside this unit.',
+        status: 'open',
+      },
+    ],
+  };
+
+  fs.writeFileSync(existingPath, JSON.stringify(doc, null, 2) + '\n', 'utf8');
+  return { outPath: existingPath, sporeCount: attestations.length };
+}
+
+export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#creator-1', strict = false, classroom = false, embedPaths = [] } = {}) {
   if (!fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
     throw new Error(`Source directory does not exist: ${sourceDir}`);
   }
 
   const fileMap = walkDir(sourceDir);
-  // Ignore stale generated integrity/signature files from source dir
   fileMap.delete('checksums.sha256');
   fileMap.delete('signature.ed25519');
 
@@ -670,6 +971,12 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
     throw new Error(`Manifest validation failed:\n  - ${errors.join('\n  - ')}`);
   }
 
+  // Enforce Classroom Pedagogical Stewardship Gate when audience === 'classroom' or --classroom is set
+  const audit = evaluateStewardshipAndCompleteness(manifest, fileMap, { classroom });
+  if (audit.enforceClassroom && !audit.classroomGatePassed) {
+    throw new Error(`Classroom Stewardship Gate FAILED (Score ${audit.score}/100, Grade ${audit.grade}):\n  - ${audit.gateErrors.join('\n  - ')}`);
+  }
+
   const graphIds = new Set((manifest['@graph'] || []).map((n) => n['@id']));
   if (fileMap.has('attract.json')) {
     const attract = JSON.parse(fileMap.get('attract.json').toString('utf8'));
@@ -685,17 +992,13 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
     throw new Error(`Strict offline containment check failed:\n  - ${offlineWarnings.join('\n  - ')}`);
   }
 
-  // Auto-generate search.json unless already present
   if (!fileMap.has('search.json')) {
     fileMap.set('search.json', buildSearchIndex(manifest, fileMap));
   }
-
-  // Auto-generate fallback index.html unless already present
   if (!fileMap.has('index.html')) {
     fileMap.set('index.html', buildFallbackHtml(manifest, fileMap));
   }
 
-  // Build checksums.sha256 (sorted lexicographically, covers every file including manifest.json)
   const sortedPaths = [...fileMap.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const checksumLines = sortedPaths.map((p) => `${sha256Hex(fileMap.get(p))}  ${p}`);
   const checksumsBuf = Buffer.from(checksumLines.join('\n') + '\n', 'utf8');
@@ -703,7 +1006,6 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
 
   fileMap.set('checksums.sha256', checksumsBuf);
 
-  // Optional Ed25519 signature over checksums.sha256
   if (signKeyPath) {
     const privPem = fs.readFileSync(signKeyPath, 'utf8');
     const privKey = crypto.createPrivateKey(privPem);
@@ -733,11 +1035,14 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
     fileCount: zipEntries.length,
     totalBytes: zipBuf.length,
     signed: Boolean(signKeyPath),
+    stewardStatus: audit.stewardStatus,
+    auditScore: audit.score,
+    auditGrade: audit.grade,
     warnings,
   };
 }
 
-export function validateBundle(bundlePath, { strict = false, pubkeyPath = null } = {}) {
+export function validateBundle(bundlePath, { strict = false, classroom = false, pubkeyPath = null } = {}) {
   const buf = fs.readFileSync(bundlePath);
   const entries = parseZip(buf);
   const errors = [];
@@ -749,7 +1054,6 @@ export function validateBundle(bundlePath, { strict = false, pubkeyPath = null }
     }
   }
 
-  // Enforce STORE rule for media & binary indexes
   for (const [name, entry] of entries.entries()) {
     if (shouldStoreUncompressed(name) && entry.method !== 0) {
       errors.push(`Entry "${name}" must use STORE (method 0) for instant streaming, found method ${entry.method}.`);
@@ -778,12 +1082,20 @@ export function validateBundle(bundlePath, { strict = false, pubkeyPath = null }
     }
   }
 
-  // Check offline containment
   const dataMap = new Map([...entries.entries()].map(([k, v]) => [k, v.data]));
   const offlineWarnings = checkOfflineContainment(dataMap);
   warnings.push(...offlineWarnings);
   if (strict && offlineWarnings.length > 0) {
     errors.push(...offlineWarnings.map((w) => `[strict] ${w}`));
+  }
+
+  // Run pedagogical stewardship check (enforced when audience === 'classroom' or --classroom)
+  let audit = null;
+  if (manifest) {
+    audit = evaluateStewardshipAndCompleteness(manifest, dataMap, { classroom });
+    if (audit.enforceClassroom && !audit.classroomGatePassed) {
+      errors.push(...audit.gateErrors);
+    }
   }
 
   // Verify checksums.sha256
@@ -877,6 +1189,7 @@ export function validateBundle(bundlePath, { strict = false, pubkeyPath = null }
     warnings,
     manifest,
     entries,
+    audit,
   };
 }
 
@@ -900,6 +1213,7 @@ export function inspectBundle(bundlePath) {
     bundleId: result.manifest?.['sporos:bundleId'] || null,
     description: root.description || '',
     specVersion: result.manifest?.['sporos:specVersion'],
+    audience: result.manifest?.['sporos:audience'] || 'personal',
     state: result.manifest?.['sporos:state'],
     immutable: result.manifest?.['sporos:immutable'],
     defaultView: result.manifest?.['sporos:defaultView'] || 'spill',
@@ -907,11 +1221,15 @@ export function inspectBundle(bundlePath) {
     valid: result.valid,
     checksumsVerified: result.checksumsVerified,
     signatureStatus: result.signatureStatus,
+    stewardStatus: result.audit?.stewardStatus || 'unattested',
+    auditScore: result.audit?.score ?? null,
+    auditGrade: result.audit?.grade ?? null,
     fileCount: result.fileCount,
     storeCount,
     deflateCount,
     hasTheme: [...result.entries.keys()].some((k) => k.startsWith('theme/')),
     hasAttract: result.entries.has('attract.json'),
+    hasStewardship: result.entries.has('stewardship.json'),
     hasSearchIndex: result.entries.has('search.json') || result.entries.has('search.db'),
     linkedBundles: result.manifest?.['sporos:linkedBundles'] || [],
     spores: spores.map((s) => ({
@@ -1081,11 +1399,13 @@ function parseFlags(args) {
 }
 
 function printHelp() {
-  console.log(`Sporos CLI v0.2 — Zero-dependency .sporos packager, validator & relational graph resolver
+  console.log(`Sporos CLI v0.3 — Zero-dependency .sporos packager, validator, graph resolver & syllabus auditor
 
 Usage:
-  node cli/sporos.mjs pack <sourceDir> <out.sporos> [--embed <child.sporos[,...]>] [--sign <priv.pem>] [--signer <#id>] [--strict]
-  node cli/sporos.mjs validate <file.sporos> [--strict]
+  node cli/sporos.mjs pack <sourceDir> <out.sporos> [--classroom] [--embed <child.sporos[,...]>] [--sign <priv.pem>] [--signer <#id>] [--strict]
+  node cli/sporos.mjs validate <file.sporos> [--classroom] [--strict]
+  node cli/sporos.mjs audit <dir-or-file.sporos> [--classroom] [--json]
+  node cli/sporos.mjs attest-init <sourceDir> [--steward <name>] [--grade <level>]
   node cli/sporos.mjs inspect <file.sporos> [--json]
   node cli/sporos.mjs graph <a.sporos> <b.sporos> [...] [--json]
   node cli/sporos.mjs unpack <file.sporos> <outDir>
@@ -1116,32 +1436,74 @@ function main() {
         signKeyPath: flags.sign || null,
         signer: flags.signer || '#creator-1',
         strict: Boolean(flags.strict),
+        classroom: Boolean(flags.classroom),
         embedPaths,
       });
       console.log(`Packed ${res.outFile}`);
-      console.log(`  files:     ${res.fileCount}`);
-      console.log(`  size:      ${(res.totalBytes / 1024).toFixed(1)} KB`);
-      console.log(`  rootHash:  ${res.rootHash}`);
-      console.log(`  signed:    ${res.signed ? 'yes (Ed25519)' : 'no'}`);
-      for (const w of res.warnings) console.warn(`  warning:   ${w}`);
+      console.log(`  files:       ${res.fileCount}`);
+      console.log(`  size:        ${(res.totalBytes / 1024).toFixed(1)} KB`);
+      console.log(`  rootHash:    ${res.rootHash}`);
+      console.log(`  stewardship: ${res.stewardStatus} (Grade ${res.auditGrade}, ${res.auditScore}/100)`);
+      console.log(`  signed:      ${res.signed ? 'yes (Ed25519)' : 'no'}`);
+      for (const w of res.warnings) console.warn(`  warning:     ${w}`);
     } else if (cmd === 'validate' || cmd === 'verify') {
       const bundlePath = positional[1];
       if (!bundlePath) throw new Error(`Usage: sporos ${cmd} <file.sporos>`);
       const res = validateBundle(bundlePath, {
         strict: Boolean(flags.strict),
+        classroom: Boolean(flags.classroom),
         pubkeyPath: flags.pubkey || null,
       });
       if (res.valid) {
         console.log(`VALID: ${bundlePath}`);
-        console.log(`  rootHash:   ${res.rootHash}`);
-        console.log(`  checksums:  verified (${res.fileCount} entries)`);
-        console.log(`  signature:  ${res.signatureStatus}`);
-        for (const w of res.warnings) console.warn(`  warning:    ${w}`);
+        console.log(`  rootHash:    ${res.rootHash}`);
+        console.log(`  checksums:   verified (${res.fileCount} entries)`);
+        console.log(`  signature:   ${res.signatureStatus}`);
+        if (res.audit) {
+          console.log(`  stewardship: ${res.audit.stewardStatus} (audience=${res.audit.audience}, Grade ${res.audit.grade}, ${res.audit.score}/100)`);
+        }
+        for (const w of res.warnings) console.warn(`  warning:     ${w}`);
       } else {
         console.error(`INVALID: ${bundlePath}`);
         for (const e of res.errors) console.error(`  error: ${e}`);
         process.exit(1);
       }
+    } else if (cmd === 'audit') {
+      const target = positional[1];
+      if (!target) throw new Error('Usage: sporos audit <dir-or-file.sporos> [--classroom] [--json]');
+      const rep = auditTarget(target, { classroom: Boolean(flags.classroom) });
+      if (flags.json) {
+        console.log(JSON.stringify(rep, null, 2));
+      } else {
+        console.log(`Syllabus Completeness & Stewardship Audit: ${target}`);
+        console.log(`  Audience:    ${rep.audience}${rep.gradeLevel ? ` (${rep.gradeLevel})` : ''}`);
+        console.log(`  Stewardship: ${rep.stewardStatus.toUpperCase()} | Classroom Gate: ${rep.classroomGatePassed ? 'PASS' : 'BLOCKED'}`);
+        console.log(`  Overall:     Grade ${rep.grade} (${rep.score}/100)`);
+        console.log(`  Pillars:`);
+        console.log(`    - Human Stewardship:       ${rep.pillars.humanStewardship.score}/${rep.pillars.humanStewardship.max} (${rep.pillars.humanStewardship.verified}/${rep.pillars.humanStewardship.total} verified, ${rep.pillars.humanStewardship.stale} stale)`);
+        console.log(`    - Relational Density:      ${rep.pillars.relationalDensity.score}/${rep.pillars.relationalDensity.max} (${rep.pillars.relationalDensity.orphans.length} orphans)`);
+        console.log(`    - Real-World Grounding:    ${rep.pillars.realWorldGrounding.score}/${rep.pillars.realWorldGrounding.max} (${rep.pillars.realWorldGrounding.transmutations} transmutations)`);
+        console.log(`    - Pedagogical Progression: ${rep.pillars.pedagogicalProgression.score}/${rep.pillars.pedagogicalProgression.max} (${rep.pillars.pedagogicalProgression.trailCount} trail stops)`);
+        console.log(`    - Gap & Offline Hygiene:   ${rep.pillars.gapAndOfflineHygiene.score}/${rep.pillars.gapAndOfflineHygiene.max} (${rep.pillars.gapAndOfflineHygiene.openCriticalGaps} open critical gaps)`);
+        if (rep.gateErrors.length > 0) {
+          console.log('  Classroom Gate Blockers:');
+          for (const e of rep.gateErrors) console.log(`    ✗ ${e}`);
+        }
+        if (rep.pointers.length > 0) {
+          console.log('  Actionable Pointers:');
+          for (const p of rep.pointers) console.log(`    → ${p}`);
+        }
+      }
+      if (rep.enforceClassroom && !rep.classroomGatePassed) process.exit(1);
+    } else if (cmd === 'attest-init') {
+      const sourceDir = positional[1];
+      if (!sourceDir) throw new Error('Usage: sporos attest-init <sourceDir> [--steward <name>] [--grade <level>]');
+      const res = initStewardship(sourceDir, {
+        stewardName: flags.steward || 'Teacher / Author',
+        gradeLevel: flags.grade || 'Grades 7-10',
+      });
+      console.log(`Initialized/refreshed ${res.outPath} (${res.sporeCount} spores hashed).`);
+      console.log('Fill in your human rationales, comprehensionCheck answers, and gap resolutions, then run `sporos audit`.');
     } else if (cmd === 'inspect') {
       const bundlePath = positional[1];
       if (!bundlePath) throw new Error('Usage: sporos inspect <file.sporos> [--json]');

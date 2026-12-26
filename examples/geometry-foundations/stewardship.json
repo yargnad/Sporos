@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "0.3",
+  "audience": "classroom",
+  "gradeLevel": "Grades 8–10 Geometry",
+  "learningObjectives": [
+    "Derive diagonal spans and verify right angles using a² + b² = c² and integer triples like 3-4-5.",
+    "Use sine, cosine, and tangent to project angles onto horizontal/vertical axes and compute surface exposure.",
+    "Explain why area scales quadratically with radius (πr²) while perimeter scales linearly.",
+    "Decompose 2D forces into orthogonal (x, y) vector components and link circular radians to periodic sine waves."
+  ],
+  "steward": {
+    "id": "#creator-yargnad",
+    "name": "yargnad",
+    "role": "Curriculum Architect"
+  },
+  "attestations": [
+    {
+      "sporeId": "seed/00_seed.md",
+      "status": "human-verified",
+      "contentSha256": "462809b0e72a31cff6c2b60c8ba3383a4b5d7c12bcc17bd8988ef18debb13664",
+      "rationale": "Anchors the entire unit by framing geometry as the shared grammar behind physical construction, light, force, and sound—not isolated worksheet drills.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/right_triangles_pythagoras.md",
+      "status": "human-verified",
+      "contentSha256": "7b55ac6f7db979f8173cb18492197f7434ce37447b415bf3e5e99aea9b86aa48",
+      "rationale": "Establishes the primary-key theorem referenced by carpentry framing and ADA ramp slopes; corrects the habit of treating a² + b² = c² as a formula detached from physical squaring.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/trigonometry_angles.md",
+      "status": "human-verified",
+      "contentSha256": "106d73062d625c934b4378bcdf7a2f52989cae35d0d399840a772ca1f1222eea",
+      "rationale": "Demystifies sine and cosine as concrete projection ratios so students immediately see why tilt angles alter solar irradiance and structural loads.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/area_circles_packing.md",
+      "status": "human-verified",
+      "contentSha256": "a7cf3e8871607c60da7ed1b86887611d699ce16f5539ccbe494a4681c111b7d9",
+      "rationale": "Directly confronts linear scaling bias—the most common everyday math mistake where learners assume an 18-inch circle is only 50% larger than a 12-inch circle.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/vectors_and_forces.md",
+      "status": "human-verified",
+      "contentSha256": "30e955bd36fad70bedaa5551d0a74967c7525c212252b29a9d0d29d167a75e71",
+      "rationale": "Bridges pure right-triangle trig into physical engineering (hammock rigging, truss tension, and game physics engines) using visual component decomposition.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    },
+    {
+      "sporeId": "corpus/waves_radians_rotation.md",
+      "status": "human-verified",
+      "contentSha256": "941f1e173dd4b0e2eedd30f13ba93440c318f8f2ffc1e33a64fc389b5150414c",
+      "rationale": "Shows radians as natural arc-length travel around the unit circle, unlocking how rotation over time generates audio synthesis waveforms and radio signals.",
+      "verifiedAt": "2026-12-26T22:00:00Z",
+      "stewardId": "#creator-yargnad"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gap-3d-solid-geometry",
+      "category": "scope",
+      "severity": "advisory",
+      "description": "3D volume scaling (r³), spherical trigonometry, and 3D cross products are not covered in this planar foundations bundle.",
+      "status": "intentionally-deferred",
+      "resolutionNote": "Intentionally deferred to Grade 11 Pre-Calculus / 3D Graphics bundle so students first master 2D projections without cognitive overload."
+    },
+    {
+      "id": "gap-formal-euclid-proofs",
+      "category": "prerequisite",
+      "severity": "important",
+      "description": "Two-column axiomatic congruence proofs (SAS/ASA) are kept light in favor of visual dissection and vector intuition.",
+      "status": "addressed",
+      "resolutionNote": "Included visual area-dissection intuition inside right_triangles_pythagoras.md and linked everyday-geometry.sporos for concrete reinforcement before formal proof writing."
+    }
+  ]
+}

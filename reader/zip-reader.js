@@ -112,6 +112,7 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
   const leads = getJson('leads.json');
   const searchIndex = getJson('search.json');
   const signature = getJson('signature.ed25519');
+  const stewardship = getJson('stewardship.json');
 
   // Verify SHA-256 integrity manifest & compute canonical rootHash
   let rootHash = null;
@@ -193,6 +194,9 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
   const bundleId = manifest['sporos:bundleId'] || filename.replace(/\.sporos$/i, '');
   const linkedBundles = Array.isArray(manifest['sporos:linkedBundles']) ? manifest['sporos:linkedBundles'] : [];
 
+  // Client-side pedagogical stewardship verification & 5-pillar completeness audit
+  const audit = await evaluateStewardshipClient(manifest, entries, spores, stewardship);
+
   return {
     filename,
     bundleId,
@@ -208,6 +212,8 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
     leads,
     searchIndex,
     signature,
+    stewardship,
+    audit,
     theme,
     spores,
     provenance,
@@ -219,6 +225,167 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
       storeCount,
       deflateCount,
     },
+  };
+}
+
+/**
+ * Verifies stewardship.json contentSha256 digests and computes the 5-pillar
+ * bidirectional syllabus completeness rubric offline in the browser.
+ */
+async function evaluateStewardshipClient(manifest, entries, spores, stewardship) {
+  const audience = manifest['sporos:audience'] || stewardship?.audience || 'personal';
+  const enforceClassroom = audience === 'classroom';
+  const attMap = new Map();
+  if (stewardship && Array.isArray(stewardship.attestations)) {
+    for (const a of stewardship.attestations) {
+      if (a && typeof a.sporeId === 'string') attMap.set(a.sporeId, a);
+    }
+  }
+
+  const gateErrors = [];
+  if (enforceClassroom && !stewardship) {
+    gateErrors.push('Classroom bundle is missing stewardship.json.');
+  }
+
+  let verifiedCount = 0;
+  let staleCount = 0;
+  let aiSporeCount = 0;
+  let aiComprehensionPassed = 0;
+  const sporeStatuses = [];
+  const attestationBySporeId = new Map();
+
+  for (const s of spores) {
+    const id = s['@id'];
+    const layer = s['sporos:layer'] || 'deterministic';
+    const isAi = layer === 'probabilistic';
+    if (isAi) aiSporeCount++;
+
+    const entry = entries.get(id);
+    const actualSha = entry ? await sha256Hex(entry.data) : null;
+    const att = attMap.get(id) || null;
+
+    let status = 'unattested';
+    let fresh = false;
+    let rationaleOk = false;
+    let compPassed = false;
+
+    if (att) {
+      fresh = Boolean(actualSha && att.contentSha256 === actualSha);
+      rationaleOk = typeof att.rationale === 'string' && att.rationale.trim().length >= 20 && !att.rationale.trim().startsWith('TODO:');
+      compPassed = att.comprehensionCheck?.status === 'passed' &&
+        typeof att.comprehensionCheck?.humanResponse === 'string' &&
+        att.comprehensionCheck.humanResponse.trim().length >= 20 &&
+        !att.comprehensionCheck.humanResponse.trim().startsWith('TODO:');
+
+      if (!fresh) {
+        status = 'stale';
+        staleCount++;
+        if (enforceClassroom) gateErrors.push(`Spore "${id}" changed after verification (stale contentSha256).`);
+      } else if (att.status === 'human-verified' && rationaleOk && (!isAi || compPassed)) {
+        status = 'human-verified';
+        verifiedCount++;
+        if (isAi) aiComprehensionPassed++;
+      } else {
+        status = att.status || 'needs-review';
+        if (enforceClassroom) gateErrors.push(`Spore "${id}" failed classroom attestation requirements.`);
+      }
+    } else if (enforceClassroom) {
+      gateErrors.push(`Spore "${id}" has no attestation in stewardship.json.`);
+    }
+
+    const record = {
+      sporeId: id,
+      name: s.name || id,
+      layer,
+      status,
+      fresh,
+      rationale: att?.rationale || null,
+      comprehensionCheck: att?.comprehensionCheck || null,
+      verifiedAt: att?.verifiedAt || null,
+      stewardId: att?.stewardId || null,
+    };
+    sporeStatuses.push(record);
+    attestationBySporeId.set(id, record);
+  }
+
+  const gaps = Array.isArray(stewardship?.gaps) ? stewardship.gaps : [];
+  let openCriticalGaps = 0;
+  for (const g of gaps) {
+    if (g.severity === 'critical' && g.status === 'open') {
+      openCriticalGaps++;
+      if (enforceClassroom) gateErrors.push(`Open critical gap "${g.id}": ${g.description}`);
+    }
+    if (g.status === 'intentionally-deferred' && (!g.resolutionNote || g.resolutionNote.trim().length < 10)) {
+      if (enforceClassroom) gateErrors.push(`Deferred gap "${g.id}" lacks a human resolutionNote.`);
+    }
+  }
+
+  // 5-pillar completeness score (mirrors cli/sporos.mjs)
+  const totalSpores = spores.length;
+  const p1 = totalSpores > 0 ? Math.round((verifiedCount / totalSpores) * 30) : 0;
+
+  const inbound = new Map(spores.map((s) => [s['@id'], 0]));
+  const outbound = new Map(spores.map((s) => [s['@id'], 0]));
+  let transmutationCount = 0;
+  for (const s of spores) {
+    for (const r of s['sporos:relations'] || []) {
+      outbound.set(s['@id'], (outbound.get(s['@id']) || 0) + 1);
+      if (!r.targetBundle && inbound.has(r.target)) {
+        inbound.set(r.target, (inbound.get(r.target) || 0) + 1);
+      }
+      if (r.targetBundle && (r.transmutation || r.type === 'appliesInRealWorld' || r.type === 'transmutes')) {
+        transmutationCount++;
+      }
+    }
+  }
+  const orphans = spores.filter((s) => (inbound.get(s['@id']) || 0) === 0 && (outbound.get(s['@id']) || 0) === 0).length;
+  const p2 = totalSpores > 0 ? Math.round(((totalSpores - orphans) / totalSpores) * 20) : 0;
+
+  const hasLinkedBundles = Array.isArray(manifest['sporos:linkedBundles']) && manifest['sporos:linkedBundles'].length > 0;
+  let p3 = 5;
+  if (hasLinkedBundles && transmutationCount >= 2) p3 = 20;
+  else if (hasLinkedBundles && transmutationCount >= 1) p3 = 16;
+  else if (hasLinkedBundles || transmutationCount >= 1) p3 = 12;
+
+  const trailCount = spores.filter((s) => Number.isInteger(s['sporos:trailOrder'])).length;
+  const objectivesCount = Array.isArray(stewardship?.learningObjectives)
+    ? stewardship.learningObjectives.filter((o) => typeof o === 'string' && !o.startsWith('TODO:')).length
+    : 0;
+  const p4 = Math.min(15, Math.round((trailCount / Math.max(1, totalSpores)) * 12) + (objectivesCount > 0 ? 3 : 0));
+  const p5 = Math.max(0, 15 - openCriticalGaps * 5 - (gaps.length === 0 ? 3 : 0));
+
+  const score = p1 + p2 + p3 + p4 + p5;
+  const grade = score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 70 ? 'C' : score >= 60 ? 'D' : 'F';
+
+  let stewardStatus = 'unattested';
+  if (staleCount > 0) stewardStatus = 'stale';
+  else if (totalSpores > 0 && verifiedCount === totalSpores && openCriticalGaps === 0 && gateErrors.length === 0) {
+    stewardStatus = 'steward-verified';
+  } else if (verifiedCount > 0) {
+    stewardStatus = 'partial';
+  }
+
+  return {
+    audience,
+    enforceClassroom,
+    gradeLevel: stewardship?.gradeLevel || null,
+    steward: stewardship?.steward || null,
+    learningObjectives: stewardship?.learningObjectives || [],
+    stewardStatus,
+    classroomGatePassed: !enforceClassroom || gateErrors.length === 0,
+    gateErrors,
+    score,
+    grade,
+    pillars: {
+      humanStewardship: { score: p1, max: 30, verified: verifiedCount, total: totalSpores, stale: staleCount, aiSpores: aiSporeCount, aiComprehensionPassed },
+      relationalDensity: { score: p2, max: 20, orphans },
+      realWorldGrounding: { score: p3, max: 20, transmutations: transmutationCount },
+      pedagogicalProgression: { score: p4, max: 15, trailStops: trailCount, learningObjectives: objectivesCount },
+      gapAndOfflineHygiene: { score: p5, max: 15, gapsLogged: gaps.length, openCriticalGaps },
+    },
+    gaps,
+    sporeStatuses,
+    attestationBySporeId,
   };
 }
 

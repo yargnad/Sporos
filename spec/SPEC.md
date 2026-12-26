@@ -38,6 +38,7 @@ example-topic.sporos (ZIP container)
 ├── index.html               # RECOMMENDED: Minimal zero-dependency fallback viewer
 ├── search.json              # RECOMMENDED: Pre-baked compact offline full-text index
 ├── search.db                # OPTIONAL: Pre-built read-only SQLite FTS5 index (large bundles)
+├── stewardship.json         # REQUIRED FOR CLASSROOM: Human attestations, comprehension checks & gap audit
 ├── signature.ed25519        # OPTIONAL: Detached Ed25519 signature + public key metadata
 ├── attract.json             # OPTIONAL: Live engine choreography for idle Attract Mode
 ├── leads.json               # OPTIONAL: Phase 1 recon pointers (unhydrated metadata)
@@ -111,8 +112,9 @@ See [`spec/schemas/manifest.schema.json`](schemas/manifest.schema.json) for full
 | Field | Required | Description |
 | --- | --- | --- |
 | `@context` | Yes | Array containing `"https://w3id.org/ro/crate/1.1/context"` and `{ "sporos": "https://sporos.org/ns/v0.1#" }`. |
-| `sporos:specVersion` | Yes | Spec version string (`"0.1"` / `"0.2"`). |
+| `sporos:specVersion` | Yes | Spec version string (`"0.1"` / `"0.2"` / `"0.3"`). |
 | `sporos:bundleId` | Recommended | Stable logical identifier for inter-Sporos foreign-key linking (e.g., `"sporos:geometry-foundations"`), surviving minor edits when `rootHash` changes. |
+| `sporos:audience` | Recommended | `"personal"` (default), `"classroom"` (strictly requires verified `stewardship.json`), or `"commons"`. |
 | `sporos:state` | Yes | Lifecycle state: `"captured"`, `"scouted"`, `"hydrated"`, or `"dormant"`. |
 | `sporos:immutable` | Yes | Boolean indicating whether the bundle is intended to be read-only/sealed. |
 | `sporos:defaultView` | No | Default Reader surface: `"spill"` (default), `"overworld"`, or `"relations"`. |
@@ -214,3 +216,30 @@ An optional deterministic timeline script driving the live Reader engine when id
 ## 7. Local LAN Classroom Sync
 
 Classroom projection, hash-matched zero-code auto-join, Grab-the-Wheel takeover, Whiteboard Draft Spores, and Teacher Spotlight Broadcast are specified in [`spec/protocol/lan-sync-v0.1.md`](protocol/lan-sync-v0.1.md).
+
+---
+
+## 8. Pedagogical Stewardship & Bidirectional Syllabus Audit (v0.3)
+
+**Core Rule:** *Assistant, not automation.* AI may do heavy lifting on research, formatting, and gap detection, but **AI MUST NOT silently author and seal a classroom syllabus without verified human understanding and accountability.**
+
+### Tiered Enforcement (`sporos:audience`)
+- **`personal` / `commons`:** Personal research seeds (e.g., 3 AM Heinzel captures) pack freely without `stewardship.json` and display honestly in Readers as `SHA-256 Verified` (or `Unattested Draft` if unreviewed AI spores are present).
+- **`classroom` (or CLI `--classroom`):** Strictly enforces a valid, fresh **`stewardship.json`** (see [`spec/schemas/stewardship.schema.json`](schemas/stewardship.schema.json)) before packing or validating cleanly:
+  1. Every spore in `@graph` MUST have an attestation entry (`human-authored` or `human-verified`) with a non-trivial human `rationale` (≥ 20 characters explaining *why* the concept belongs in the unit).
+  2. Every `probabilistic` (AI-assisted) spore MUST include a passed **`comprehensionCheck`** (`prompt` + creator's own `humanResponse` + `status: "passed"`), verifying that the teacher understands the claims and can defend them in class.
+  3. **Post-Verification Drift Protection (`contentSha256`):** Each attestation stores the exact SHA-256 hex digest of the spore file at verification time. If an AI or editor alters the spore text afterward without re-attesting, `sporos audit`, `sporos validate`, and Sporos Reader immediately flag the attestation as **`stale`**.
+  4. **Bidirectional Gap Resolution:** Every `critical` gap surfaced by the syllabus critic or deterministic linter MUST be marked `"addressed"` or `"intentionally-deferred"` with a human `resolutionNote`.
+
+### Five-Pillar Completeness Grader (`sporos audit`)
+
+| Pillar | Max Points | What Is Audited |
+| --- | --- | --- |
+| **Human Stewardship** | 30 | Fresh `contentSha256` attestations, non-trivial rationales, and passed comprehension checks on AI-assisted spores. |
+| **Relational Density** | 20 | Connected knowledge graph (flags isolated orphan spores with zero internal or cross-bundle links). |
+| **Real-World Grounding** | 20 | Cross-bundle links (`targetBundle`), `transmutation` explanations, or concrete applied examples. |
+| **Pedagogical Progression** | 15 | Clear `seed/` thesis, structured `PRIME.md`, numbered Guided Trail (`sporos:trailOrder`), and learning objectives. |
+| **Gap Resolution & Offline Hygiene** | 15 | Zero unresolved `critical` gaps, archived local context, and strict zero-external-URL containment. |
+
+Readers surface the resulting grade, per-spore teacher rationales, and gap decisions transparently in **X-Ray → `Audit`** and inside each spore's Reading Drawer.
+

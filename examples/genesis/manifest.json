@@ -3,8 +3,9 @@
     "https://w3id.org/ro/crate/1.1/context",
     { "sporos": "https://sporos.org/ns/v0.1#" }
   ],
-  "sporos:specVersion": "0.2",
+  "sporos:specVersion": "0.3",
   "sporos:bundleId": "sporos:genesis",
+  "sporos:audience": "commons",
   "sporos:state": "hydrated",
   "sporos:immutable": true,
   "sporos:defaultView": "spill",
@@ -12,7 +13,7 @@
     {
       "bundleId": "sporos:geometry-foundations",
       "name": "Geometry Foundations",
-      "pinnedRootHash": "sha256:2a31bf9fdb1b390e64311003cd7a4537487c1852ce7215e296067d8a237d660c",
+      "pinnedRootHash": "sha256:966d716fafa83f8f7240b595cd52e2c89ebe1ae13472b7423103f2fbdba89b4f",
       "suggestedFile": "geometry-foundations.sporos",
       "summary": "Core 2D vectors and spatial geometry powering Sporos Reader's force-directed physics engine."
     }

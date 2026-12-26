@@ -3,8 +3,9 @@
     "https://w3id.org/ro/crate/1.1/context",
     { "sporos": "https://sporos.org/ns/v0.1#" }
   ],
-  "sporos:specVersion": "0.2",
+  "sporos:specVersion": "0.3",
   "sporos:bundleId": "sporos:geometry-foundations",
+  "sporos:audience": "classroom",
   "sporos:state": "hydrated",
   "sporos:immutable": true,
   "sporos:defaultView": "spill",

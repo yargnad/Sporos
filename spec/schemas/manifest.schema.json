@@ -28,6 +28,12 @@
       "pattern": "^[a-z0-9][a-z0-9:._-]{2,80}$",
       "description": "Stable logical identifier for cross-bundle foreign-key linking (e.g., 'sporos:geometry-foundations')."
     },
+    "sporos:audience": {
+      "type": "string",
+      "enum": ["personal", "classroom", "commons"],
+      "default": "personal",
+      "description": "Intended distribution tier. 'classroom' bundles strictly require verified stewardship.json attestations."
+    },
     "sporos:state": {
       "type": "string",
       "enum": ["captured", "scouted", "hydrated", "dormant"]

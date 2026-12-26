@@ -3,8 +3,9 @@
     "https://w3id.org/ro/crate/1.1/context",
     { "sporos": "https://sporos.org/ns/v0.1#" }
   ],
-  "sporos:specVersion": "0.2",
+  "sporos:specVersion": "0.3",
   "sporos:bundleId": "sporos:everyday-geometry",
+  "sporos:audience": "classroom",
   "sporos:state": "hydrated",
   "sporos:immutable": true,
   "sporos:defaultView": "cards",
@@ -12,7 +13,7 @@
     {
       "bundleId": "sporos:geometry-foundations",
       "name": "Geometry Foundations",
-      "pinnedRootHash": "sha256:2a31bf9fdb1b390e64311003cd7a4537487c1852ce7215e296067d8a237d660c",
+      "pinnedRootHash": "sha256:966d716fafa83f8f7240b595cd52e2c89ebe1ae13472b7423103f2fbdba89b4f",
       "suggestedFile": "geometry-foundations.sporos",
       "summary": "Core spatial theorems (Pythagoras, trigonometry, πr², 2D vectors, radians) referenced across everyday trades and engineering."
     }
@@ -96,7 +97,7 @@
       "sporos:weight": 0.89,
       "sporos:cluster": "building",
       "sporos:trailOrder": 3,
-      "sporos:layer": "deterministic",
+      "sporos:layer": "probabilistic",
       "sporos:summary": "Tilting a solar panel toward the winter sun uses cosine projection to capture up to 30% more clean electricity.",
       "sporos:relations": [
         { "type": "buildsOn", "target": "corpus/roof_framing_and_stairs.md", "strength": 0.65, "label": "mounted on roof pitch" },
@@ -185,6 +186,17 @@
           "transmutation": "Abstract unit-circle sin(ωt) → stepping a phase accumulator at 440 full circles per second to synthesize concert A on a speaker."
         }
       ]
+    },
+    {
+      "@id": "#run-solar-research-01",
+      "@type": "CreateAction",
+      "name": "Seasonal Solar Insolation & Latitude Tilt Research Draft",
+      "instrument": "sporos:research-assistant",
+      "object": { "@id": "seed/00_seed.md" },
+      "result": { "@id": "corpus/solar_panel_tilt.md" },
+      "sporos:layer": "probabilistic",
+      "sporos:promptTemplate": "seasonal_solar_cosine_projection_v1",
+      "sporos:humanApprovedBy": "#creator-yargnad"
     }
   ]
 }
