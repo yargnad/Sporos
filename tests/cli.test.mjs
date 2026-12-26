@@ -13,6 +13,7 @@ import {
   initStewardship,
   unpackBundle,
   generateKeypair,
+  generatePqcKeypair,
   buildZip,
   parseZip,
   assertSafeArchivePath,
@@ -349,5 +350,79 @@ test('classroom gate enforces AI comprehension checks, detects stale hashes, and
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('NIST FIPS 205 SLH-DSA-SHA2-128f Post-Quantum sealing, 1-byte tamper detection, and rogue-key rejection', () => {
+  const tmp = makeTmpDir();
+  try {
+    const schoolKey = generatePqcKeypair(path.join(tmp, 'school-hub'), {
+      label: 'Test Tech School Hub',
+      role: 'institution-hub',
+    });
+    const rogueKey = generatePqcKeypair(path.join(tmp, 'rogue-student'), {
+      label: 'WarGames Rogue Key',
+      role: 'steward',
+    });
+
+    const trustedPath = path.join(tmp, 'trusted-keys.json');
+    const schoolPub = JSON.parse(fs.readFileSync(schoolKey.pubFile, 'utf8'));
+    fs.writeFileSync(trustedPath, JSON.stringify({ schemaVersion: '0.4', keys: [schoolPub] }, null, 2));
+
+    // 1. Seal classroom bundle with School Hub PQC key
+    const sealedPath = path.join(tmp, 'sealed-everyday.sporos');
+    const packRes = packBundle(EVERYDAY_DIR, sealedPath, {
+      pqcKeyPath: schoolKey.privFile,
+      strict: true,
+    });
+    assert.equal(packRes.pqcSealed, true);
+
+    const valOk = validateBundle(sealedPath, { trustedKeysPath: trustedPath, strict: true });
+    assert.equal(valOk.valid, true, `expected valid PQC seal, got: ${valOk.errors.join('; ')}`);
+    assert.equal(valOk.sealStatus, 'verified-pqc-trusted');
+    assert.equal(valOk.sealSignatures[0].algorithm, 'slh-dsa-sha2-128f');
+    assert.equal(valOk.sealSignatures[0].quantumSafe, true);
+    assert.equal(valOk.sealSignatures[0].pinned, true);
+
+    // 2. Tamper with 1 byte inside seal.json signature -> MUST detect broken-seal!
+    const entries = parseZip(fs.readFileSync(sealedPath));
+    const sealDoc = JSON.parse(entries.get('seal.json').data.toString('utf8'));
+    const sigBuf = Buffer.from(sealDoc.signatures[0].signatureBase64, 'base64');
+    sigBuf[42] ^= 0x01;
+    sealDoc.signatures[0].signatureBase64 = sigBuf.toString('base64');
+    const tamperedSealPath = path.join(tmp, 'tampered-seal.sporos');
+    fs.writeFileSync(
+      tamperedSealPath,
+      buildZip([...entries.values()].map((e) => ({
+        name: e.name,
+        data: e.name === 'seal.json' ? Buffer.from(JSON.stringify(sealDoc, null, 2)) : e.data,
+      })))
+    );
+    const valTampered = validateBundle(tamperedSealPath, { trustedKeysPath: trustedPath });
+    assert.equal(valTampered.valid, false);
+    assert.equal(valTampered.sealStatus, 'broken-seal');
+    assert.ok(valTampered.errors.some((e) => e.includes('SEAL BROKEN')));
+
+    // 3. Attacker alters bundle and re-signs with rogue PQC keypair -> MUST reject as untrusted-key!
+    const roguePath = path.join(tmp, 'rogue-resigned.sporos');
+    packBundle(EVERYDAY_DIR, roguePath, { pqcKeyPath: rogueKey.privFile, strict: true });
+    const valRogue = validateBundle(roguePath, { trustedKeysPath: trustedPath });
+    assert.equal(valRogue.valid, false);
+    assert.equal(valRogue.sealStatus, 'untrusted-key');
+    assert.ok(valRogue.errors.some((e) => e.includes('UNTRUSTED KEY')));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('pre-built classroom dist bundles verify against committed viewport/trusted-keys.json', () => {
+  const trustedPath = path.resolve('viewport/trusted-keys.json');
+  const vGeo = validateBundle(path.resolve('dist/geometry-foundations.sporos'), { trustedKeysPath: trustedPath, strict: true });
+  const vEvery = validateBundle(path.resolve('dist/everyday-geometry.sporos'), { trustedKeysPath: trustedPath, strict: true });
+  assert.equal(vGeo.valid, true, `geometry-foundations failed: ${vGeo.errors.join('; ')}`);
+  assert.equal(vGeo.sealStatus, 'verified-pqc-trusted');
+  assert.equal(vEvery.valid, true, `everyday-geometry failed: ${vEvery.errors.join('; ')}`);
+  assert.equal(vEvery.sealStatus, 'verified-pqc-trusted');
+  assert.equal(vEvery.audit.grade, 'A');
+});
+
 
 

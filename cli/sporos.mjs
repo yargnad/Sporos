@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Sporos CLI (v0.1) — Zero-dependency packager, validator, inspector, unpacker, and Ed25519 signer.
+ * Sporos CLI (v0.4) — Zero-dependency packager, validator, syllabus auditor,
+ * relational graph resolver, and Post-Quantum (NIST FIPS 205 SLH-DSA) + Ed25519 sealer.
  * License: AGPL-3.0 (see LICENSE-AGPL-3.0)
  *
  * Uses only Node.js built-in modules (`fs`, `path`, `zlib`, `crypto`).
@@ -11,6 +12,15 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import {
+  SLH_DSA_ALG,
+  slhDsaKeygen,
+  slhDsaSign,
+  slhDsaVerify,
+  bytesToBase64,
+  base64ToBytes,
+  keyFingerprint,
+} from '../lib/pqc-slh-dsa.mjs';
 
 const STORE_EXTENSIONS = new Set([
   '.wav', '.mp3', '.ogg', '.flac', '.m4a',
@@ -914,7 +924,20 @@ export function initStewardship(sourceDir, { stewardName = 'Teacher / Author', s
   return { outPath: existingPath, sporeCount: attestations.length };
 }
 
-export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#creator-1', strict = false, classroom = false, embedPaths = [] } = {}) {
+export function packBundle(
+  sourceDir,
+  outFile,
+  {
+    signKeyPath = null,
+    pqcKeyPath = null,
+    signer = '#creator-1',
+    signerRole = 'steward',
+    strict = false,
+    classroom = false,
+    embedPaths = [],
+    deterministicSeal = false,
+  } = {}
+) {
   if (!fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
     throw new Error(`Source directory does not exist: ${sourceDir}`);
   }
@@ -922,6 +945,7 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
   const fileMap = walkDir(sourceDir);
   fileMap.delete('checksums.sha256');
   fileMap.delete('signature.ed25519');
+  fileMap.delete('seal.json');
 
   if (!fileMap.has('manifest.json')) {
     throw new Error('Source directory is missing required "manifest.json".');
@@ -1006,6 +1030,9 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
 
   fileMap.set('checksums.sha256', checksumsBuf);
 
+  const sealSignatures = [];
+  const sealedAt = new Date().toISOString();
+
   if (signKeyPath) {
     const privPem = fs.readFileSync(signKeyPath, 'utf8');
     const privKey = crypto.createPrivateKey(privPem);
@@ -1017,10 +1044,57 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
       rootHash,
       publicKeyPem: pubPem,
       signatureBase64: sig,
-      signedAt: new Date().toISOString(),
+      signedAt: sealedAt,
       signer,
     };
     fileMap.set('signature.ed25519', Buffer.from(JSON.stringify(sigDoc, null, 2) + '\n', 'utf8'));
+    sealSignatures.push({
+      algorithm: 'ed25519',
+      quantumSafe: false,
+      keyId: `sha256:${sha256Hex(Buffer.from(pubPem, 'utf8'))}`,
+      signer,
+      role: signerRole,
+      publicKeyPem: pubPem,
+      signatureBase64: sig,
+      signedAt: sealedAt,
+    });
+  }
+
+  if (pqcKeyPath) {
+    const pqcDoc = JSON.parse(fs.readFileSync(pqcKeyPath, 'utf8'));
+    if (pqcDoc.algorithm !== SLH_DSA_ALG || !pqcDoc.secretKeyBase64 || !pqcDoc.publicKeyBase64) {
+      throw new Error(`Invalid SLH-DSA private key file: ${pqcKeyPath}`);
+    }
+    const sk = base64ToBytes(pqcDoc.secretKeyBase64);
+    const pk = base64ToBytes(pqcDoc.publicKeyBase64);
+    const pqcSig = slhDsaSign(checksumsBuf, sk, { deterministic: deterministicSeal });
+    sealSignatures.push({
+      algorithm: SLH_DSA_ALG,
+      quantumSafe: true,
+      keyId: keyFingerprint(pk),
+      signer: pqcDoc.label || signer,
+      role: pqcDoc.role || signerRole,
+      publicKeyBase64: pqcDoc.publicKeyBase64,
+      signatureBase64: bytesToBase64(pqcSig),
+      signedAt: sealedAt,
+    });
+  }
+
+  if (pqcKeyPath) {
+    const sealDoc = {
+      schemaVersion: '0.4',
+      signedFile: 'checksums.sha256',
+      rootHash,
+      bundleId: manifest['sporos:bundleId'] || null,
+      sealedAt,
+      policy: {
+        requirePostQuantum: true,
+        requirePinnedKey: audit.audience === 'classroom',
+        tamperNotice: 'SEAL BROKEN — THROW AWAY THIS FILE if any checksum or Post-Quantum signature fails verification.',
+      },
+      signatures: sealSignatures,
+    };
+    fileMap.set('seal.json', Buffer.from(JSON.stringify(sealDoc, null, 2) + '\n', 'utf8'));
   }
 
   const zipEntries = [...fileMap.entries()].map(([name, data]) => ({ name, data }));
@@ -1034,7 +1108,8 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
     rootHash,
     fileCount: zipEntries.length,
     totalBytes: zipBuf.length,
-    signed: Boolean(signKeyPath),
+    signed: Boolean(signKeyPath || pqcKeyPath),
+    pqcSealed: Boolean(pqcKeyPath),
     stewardStatus: audit.stewardStatus,
     auditScore: audit.score,
     auditGrade: audit.grade,
@@ -1042,7 +1117,10 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
   };
 }
 
-export function validateBundle(bundlePath, { strict = false, classroom = false, pubkeyPath = null } = {}) {
+export function validateBundle(
+  bundlePath,
+  { strict = false, classroom = false, pubkeyPath = null, pqcPubkeyPath = null, trustedKeysPath = null } = {}
+) {
   const buf = fs.readFileSync(bundlePath);
   const entries = parseZip(buf);
   const errors = [];
@@ -1132,7 +1210,7 @@ export function validateBundle(bundlePath, { strict = false, classroom = false, 
 
     // Ensure no unlisted payload files were snuck into the archive
     for (const name of entries.keys()) {
-      if (name === 'checksums.sha256' || name === 'signature.ed25519') continue;
+      if (name === 'checksums.sha256' || name === 'signature.ed25519' || name === 'seal.json') continue;
       if (!listedPaths.has(name)) {
         errors.push(`Unverified file present in archive (not listed in checksums.sha256): "${name}"`);
         allMatch = false;
@@ -1141,8 +1219,145 @@ export function validateBundle(bundlePath, { strict = false, classroom = false, 
     checksumsVerified = allMatch && lines.length > 0;
   }
 
-  // Verify optional Ed25519 signature
-  let signatureStatus = 'unsigned';
+  // Load optional pinned trusted keys registry (--trusted-keys or --pqc-pubkey)
+  const trustedByKeyId = new Map();
+  if (trustedKeysPath) {
+    const reg = JSON.parse(fs.readFileSync(trustedKeysPath, 'utf8'));
+    const list = Array.isArray(reg) ? reg : (reg.keys || []);
+    for (const k of list) {
+      if (k && k.keyId) trustedByKeyId.set(k.keyId, k);
+    }
+  }
+  if (pqcPubkeyPath) {
+    const pub = JSON.parse(fs.readFileSync(pqcPubkeyPath, 'utf8'));
+    if (pub.publicKeyBase64) {
+      const id = pub.keyId || keyFingerprint(base64ToBytes(pub.publicKeyBase64));
+      trustedByKeyId.set(id, { ...pub, keyId: id });
+    }
+  }
+  const enforcePinnedKeys = trustedByKeyId.size > 0;
+
+  // Verify v0.4 Hybrid Post-Quantum / Passkey seal.json
+  let sealStatus = 'unsigned';
+  const sealSignatures = [];
+  if (entries.has('seal.json')) {
+    try {
+      const sealDoc = JSON.parse(entries.get('seal.json').data.toString('utf8'));
+      const checksumsBuf = entries.get('checksums.sha256')?.data;
+      if (!checksumsBuf) {
+        errors.push('Cannot verify seal.json without checksums.sha256.');
+        sealStatus = 'broken-seal';
+      } else if (sealDoc.rootHash !== rootHash) {
+        errors.push(`SEAL BROKEN: seal.json rootHash (${sealDoc.rootHash}) does not match checksums.sha256 (${rootHash}).`);
+        sealStatus = 'broken-seal';
+      } else if (!Array.isArray(sealDoc.signatures) || sealDoc.signatures.length === 0) {
+        errors.push('SEAL BROKEN: seal.json contains no signatures.');
+        sealStatus = 'broken-seal';
+      } else {
+        let allValid = true;
+        let hasValidPqc = false;
+        let hasTrustedPqc = false;
+        let hasTrustedAny = false;
+
+        for (const sig of sealDoc.signatures) {
+          let verified = false;
+          let pinned = false;
+          let reason = null;
+
+          if (sig.algorithm === SLH_DSA_ALG) {
+            const pkBytes = base64ToBytes(sig.publicKeyBase64 || '');
+            const derivedId = keyFingerprint(pkBytes);
+            if (sig.keyId && sig.keyId !== derivedId) {
+              reason = 'SLH-DSA keyId does not match publicKeyBase64 fingerprint.';
+            } else {
+              const sigBytes = base64ToBytes(sig.signatureBase64 || '');
+              verified = slhDsaVerify(checksumsBuf, sigBytes, pkBytes);
+              if (!verified) reason = 'NIST FIPS 205 SLH-DSA-SHA2-128f signature verification FAILED.';
+              else {
+                hasValidPqc = true;
+                const trusted = trustedByKeyId.get(derivedId);
+                if (trusted && trusted.publicKeyBase64 === sig.publicKeyBase64) {
+                  pinned = true;
+                  hasTrustedPqc = true;
+                  hasTrustedAny = true;
+                }
+              }
+            }
+          } else if (sig.algorithm === 'ed25519') {
+            const pubKey = crypto.createPublicKey(sig.publicKeyPem);
+            const sigBuf = Buffer.from(sig.signatureBase64, 'base64');
+            verified = crypto.verify(null, checksumsBuf, pubKey, sigBuf);
+            if (!verified) reason = 'Ed25519 seal signature verification FAILED.';
+            else if (trustedByKeyId.has(sig.keyId)) {
+              pinned = true;
+              hasTrustedAny = true;
+            }
+          } else if (sig.algorithm === 'webauthn-es256') {
+            const wa = sig.webauthn || {};
+            const authData = Buffer.from(wa.authenticatorDataBase64 || '', 'base64');
+            const clientData = Buffer.from(wa.clientDataJSONBase64 || '', 'base64');
+            const clientObj = JSON.parse(clientData.toString('utf8'));
+            const expectedChallenge = Buffer.from(rootHash, 'utf8').toString('base64url');
+            if (clientObj.challenge !== expectedChallenge) {
+              reason = 'WebAuthn Passkey challenge does not match bundle rootHash.';
+            } else {
+              const clientHash = crypto.createHash('sha256').update(clientData).digest();
+              const signedPayload = Buffer.concat([authData, clientHash]);
+              const pubDer = Buffer.from(sig.publicKeyBase64 || '', 'base64');
+              const pubKey = crypto.createPublicKey({ key: pubDer, format: 'der', type: 'spki' });
+              verified = crypto.verify('sha256', signedPayload, pubKey, Buffer.from(sig.signatureBase64 || '', 'base64'));
+              if (!verified) reason = 'WebAuthn Passkey ES256 signature verification FAILED.';
+              else if (trustedByKeyId.has(sig.keyId)) {
+                pinned = true;
+                hasTrustedAny = true;
+              }
+            }
+          } else {
+            reason = `Unsupported seal algorithm: ${sig.algorithm}`;
+          }
+
+          if (!verified) {
+            allValid = false;
+            errors.push(`SEAL BROKEN (${sig.algorithm}): ${reason || 'verification failed'}`);
+          }
+          sealSignatures.push({
+            algorithm: sig.algorithm,
+            quantumSafe: Boolean(sig.quantumSafe || sig.algorithm === SLH_DSA_ALG),
+            keyId: sig.keyId,
+            signer: sig.signer,
+            role: sig.role || 'steward',
+            verified,
+            pinned,
+            reason,
+          });
+        }
+
+        if (!allValid) {
+          sealStatus = 'broken-seal';
+        } else if (enforcePinnedKeys && !hasTrustedAny) {
+          errors.push('UNTRUSTED KEY: Bundle seal is mathematically valid, but was NOT signed by any pinned key in trusted-keys.json.');
+          sealStatus = 'untrusted-key';
+        } else if (hasTrustedPqc) {
+          sealStatus = 'verified-pqc-trusted';
+        } else if (hasValidPqc) {
+          sealStatus = 'verified-pqc-self-contained';
+        } else if (hasTrustedAny) {
+          sealStatus = 'verified-classical-trusted';
+        } else {
+          sealStatus = 'verified-classical-self-contained';
+        }
+      }
+    } catch (err) {
+      errors.push(`SEAL BROKEN: seal.json parse/verify error: ${err.message}`);
+      sealStatus = 'broken-seal';
+    }
+  } else if (enforcePinnedKeys) {
+    errors.push('Expected a sealed bundle (--trusted-keys / --pqc-pubkey supplied), but seal.json is missing.');
+    sealStatus = 'missing';
+  }
+
+  // Verify optional legacy Ed25519 signature (signature.ed25519)
+  let signatureStatus = sealStatus !== 'unsigned' ? sealStatus : 'unsigned';
   if (entries.has('signature.ed25519')) {
     try {
       const sigDoc = JSON.parse(entries.get('signature.ed25519').data.toString('utf8'));
@@ -1165,7 +1380,7 @@ export function validateBundle(bundlePath, { strict = false, classroom = false, 
           if (!ok || sigDoc.rootHash !== rootHash) {
             errors.push('Ed25519 signature verification FAILED.');
             signatureStatus = 'invalid';
-          } else {
+          } else if (sealStatus === 'unsigned') {
             signatureStatus = pubkeyPath ? 'verified-pinned' : 'verified-self-contained';
           }
         }
@@ -1184,6 +1399,8 @@ export function validateBundle(bundlePath, { strict = false, classroom = false, 
     rootHash,
     checksumsVerified,
     signatureStatus,
+    sealStatus,
+    sealSignatures,
     fileCount: entries.size,
     errors,
     warnings,
@@ -1374,6 +1591,34 @@ export function generateKeypair(prefix) {
   return { privFile, pubFile };
 }
 
+export function generatePqcKeypair(prefix, { label = 'Sporos Institution Hub', role = 'institution-hub', seed48 = null } = {}) {
+  const kp = slhDsaKeygen(seed48);
+  const createdAt = new Date().toISOString();
+  const publicKeyBase64 = bytesToBase64(kp.publicKey);
+  const secretKeyBase64 = bytesToBase64(kp.secretKey);
+
+  const pubDoc = {
+    algorithm: SLH_DSA_ALG,
+    quantumSafe: true,
+    keyId: kp.keyId,
+    label,
+    role,
+    publicKeyBase64,
+    createdAt,
+  };
+  const privDoc = {
+    ...pubDoc,
+    secretKeyBase64,
+  };
+
+  const privFile = `${prefix}.pqc.private.json`;
+  const pubFile = `${prefix}.pqc.public.json`;
+  fs.mkdirSync(path.dirname(path.resolve(privFile)), { recursive: true });
+  fs.writeFileSync(privFile, JSON.stringify(privDoc, null, 2) + '\n', { mode: 0o600 });
+  fs.writeFileSync(pubFile, JSON.stringify(pubDoc, null, 2) + '\n', { mode: 0o644 });
+  return { privFile, pubFile, keyId: kp.keyId, publicKeyBase64 };
+}
+
 // ============================================================================
 // CLI Entrypoint
 // ============================================================================
@@ -1399,18 +1644,18 @@ function parseFlags(args) {
 }
 
 function printHelp() {
-  console.log(`Sporos CLI v0.3 — Zero-dependency .sporos packager, validator, graph resolver & syllabus auditor
+  console.log(`Sporos CLI v0.4 — Zero-dependency .sporos packager, Post-Quantum sealer, validator, graph resolver & syllabus auditor
 
 Usage:
-  node cli/sporos.mjs pack <sourceDir> <out.sporos> [--classroom] [--embed <child.sporos[,...]>] [--sign <priv.pem>] [--signer <#id>] [--strict]
-  node cli/sporos.mjs validate <file.sporos> [--classroom] [--strict]
+  node cli/sporos.mjs pack <sourceDir> <out.sporos> [--classroom] [--embed <child.sporos[,...]>] [--pqc-sign <priv.pqc.json>] [--sign <priv.pem>] [--signer <label>] [--strict]
+  node cli/sporos.mjs validate <file.sporos> [--classroom] [--strict] [--trusted-keys <trusted-keys.json>] [--pqc-pubkey <pub.pqc.json>]
   node cli/sporos.mjs audit <dir-or-file.sporos> [--classroom] [--json]
   node cli/sporos.mjs attest-init <sourceDir> [--steward <name>] [--grade <level>]
   node cli/sporos.mjs inspect <file.sporos> [--json]
   node cli/sporos.mjs graph <a.sporos> <b.sporos> [...] [--json]
   node cli/sporos.mjs unpack <file.sporos> <outDir>
-  node cli/sporos.mjs keygen --out <keyPrefix>
-  node cli/sporos.mjs verify <file.sporos> [--pubkey <pub.pem>]
+  node cli/sporos.mjs keygen --out <keyPrefix> [--pqc] [--label <name>] [--role <steward|institution-hub>]
+  node cli/sporos.mjs verify <file.sporos> [--pubkey <pub.pem>] [--pqc-pubkey <pub.pqc.json>] [--trusted-keys <trusted-keys.json>]
 `);
 }
 
@@ -1434,7 +1679,9 @@ function main() {
         : [];
       const res = packBundle(sourceDir, outFile, {
         signKeyPath: flags.sign || null,
+        pqcKeyPath: flags['pqc-sign'] || null,
         signer: flags.signer || '#creator-1',
+        signerRole: flags.role || 'steward',
         strict: Boolean(flags.strict),
         classroom: Boolean(flags.classroom),
         embedPaths,
@@ -1444,7 +1691,7 @@ function main() {
       console.log(`  size:        ${(res.totalBytes / 1024).toFixed(1)} KB`);
       console.log(`  rootHash:    ${res.rootHash}`);
       console.log(`  stewardship: ${res.stewardStatus} (Grade ${res.auditGrade}, ${res.auditScore}/100)`);
-      console.log(`  signed:      ${res.signed ? 'yes (Ed25519)' : 'no'}`);
+      console.log(`  sealed:      ${res.pqcSealed ? 'yes (NIST FIPS 205 SLH-DSA-SHA2-128f Post-Quantum)' : (res.signed ? 'yes (Ed25519)' : 'no')}`);
       for (const w of res.warnings) console.warn(`  warning:     ${w}`);
     } else if (cmd === 'validate' || cmd === 'verify') {
       const bundlePath = positional[1];
@@ -1453,18 +1700,20 @@ function main() {
         strict: Boolean(flags.strict),
         classroom: Boolean(flags.classroom),
         pubkeyPath: flags.pubkey || null,
+        pqcPubkeyPath: flags['pqc-pubkey'] || null,
+        trustedKeysPath: flags['trusted-keys'] || null,
       });
       if (res.valid) {
         console.log(`VALID: ${bundlePath}`);
         console.log(`  rootHash:    ${res.rootHash}`);
         console.log(`  checksums:   verified (${res.fileCount} entries)`);
-        console.log(`  signature:   ${res.signatureStatus}`);
+        console.log(`  seal:        ${res.sealStatus !== 'unsigned' ? res.sealStatus : res.signatureStatus}`);
         if (res.audit) {
           console.log(`  stewardship: ${res.audit.stewardStatus} (audience=${res.audit.audience}, Grade ${res.audit.grade}, ${res.audit.score}/100)`);
         }
         for (const w of res.warnings) console.warn(`  warning:     ${w}`);
       } else {
-        console.error(`INVALID: ${bundlePath}`);
+        console.error(`INVALID / SEAL BROKEN: ${bundlePath}`);
         for (const e of res.errors) console.error(`  error: ${e}`);
         process.exit(1);
       }
@@ -1558,11 +1807,22 @@ function main() {
       console.log(`  rootHash: ${res.rootHash}`);
     } else if (cmd === 'keygen') {
       const prefix = flags.out;
-      if (!prefix) throw new Error('Usage: sporos keygen --out <keyPrefix>');
-      const res = generateKeypair(prefix);
-      console.log(`Generated Ed25519 keypair:`);
-      console.log(`  private: ${res.privFile}`);
-      console.log(`  public:  ${res.pubFile}`);
+      if (!prefix) throw new Error('Usage: sporos keygen --out <keyPrefix> [--pqc]');
+      if (flags.pqc) {
+        const res = generatePqcKeypair(prefix, {
+          label: flags.label || 'Sporos School Hub (SLH-DSA-SHA2-128f)',
+          role: flags.role || 'institution-hub',
+        });
+        console.log(`Generated Post-Quantum NIST FIPS 205 (SLH-DSA-SHA2-128f) keypair:`);
+        console.log(`  keyId:   ${res.keyId}`);
+        console.log(`  private: ${res.privFile} (KEEP SECRET — do not commit)`);
+        console.log(`  public:  ${res.pubFile} (pin in trusted-keys.json)`);
+      } else {
+        const res = generateKeypair(prefix);
+        console.log(`Generated Ed25519 keypair:`);
+        console.log(`  private: ${res.privFile}`);
+        console.log(`  public:  ${res.pubFile}`);
+      }
     } else {
       throw new Error(`Unknown command: "${cmd}"`);
     }

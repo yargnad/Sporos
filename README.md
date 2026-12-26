@@ -1,18 +1,18 @@
 # Sporos (`.sporos`)
 
-**A knowledge-first, offline-proof file format and glass-box visual reader.**
+**A knowledge-first, post-quantum tamper-evident offline file format and glass-box visual Viewport.**
 
-Double-click a `.sporos` file and a topic physically spills across your screen—clickable sources, audio seeds, diagrams, and guided trails, or a procedural 16-bit Overworld map. Point an AI agent at the exact same file and it ingests `PRIME.md` and `corpus/` with zero parsing overhead and zero link rot.
+Double-click a `.sporos` file and a topic physically spills across your screen—clickable sources, audio seeds, collectible knowledge cards, 16-bit Overworld islands, or a 3D Astronomical Cosmos—with **NIST FIPS 205 Post-Quantum** seals and per-user profile notes overlaid at load time. Point an AI agent at the exact same file and it ingests `PRIME.md` and `corpus/` with zero parsing overhead and zero link rot.
 
-> *Sporos* (Greek: **σπόρος**, *seed*) — born from the [Heinzel](docs/heinzel-concept.md) night-shift idea capture workflow and designed as an open, zero-lock-in container for human research, open-source salvage, and offline-first classrooms.
+> *Sporos* (Greek: **σπόρος**, *seed*) — born from the [Heinzel](docs/heinzel-concept.md) night-shift idea capture workflow and designed as an open, zero-lock-in container for human research, open-source salvage, and offline-first technical schools & classrooms.
 
 ---
 
 ## Why `.sporos` Exists
 
 - **`.zip` / `.tar`** are dumb bags of files—zero context, zero hierarchy of meaning.
-- **Cloud notebooks & SaaS ed-tech** require logins, phone home, track learners, and rot when links die or servers shut down.
-- **`.sporos`** is a standard ZIP archive with a strict semantic contract (borrowing RO-Crate's JSON-LD `@graph`, Kiwix's offline containment and pre-baked search, and BagIt's SHA-256 integrity manifests). If every Sporos tool disappeared in 30 years, renaming any `.sporos` file to `.zip` still yields plain Markdown, audio, and offline git clones.
+- **Cloud notebooks & SaaS ed-tech** require logins, phone home, track learners, charge recurring seat fees, and rot when servers shut down.
+- **`.sporos`** is a standard ZIP archive with a strict semantic & cryptographic contract (borrowing RO-Crate's JSON-LD `@graph`, Kiwix's offline containment and pre-baked search, BagIt's SHA-256 manifests, and **NIST FIPS 205 `SLH-DSA`** post-quantum + **WebAuthn Passkey** seals). If every Sporos tool disappeared in 30 years, renaming any `.sporos` file to `.zip` still yields plain Markdown, audio, and offline git clones.
 
 ---
 
@@ -20,10 +20,12 @@ Double-click a `.sporos` file and a topic physically spills across your screen�
 
 | Component | Role | Status |
 | --- | --- | --- |
-| **`.sporos` Format (`spec/`)** | Open container spec, RO-Crate JSON-LD manifest, inter-Sporos foreign keys (`bundleId`, `linkedBundles`, `transmutation`), glass-box `stewardship.json` human attestation & bidirectional gap audit, `PRIME.md`, `attract.json`, sidecar `.sporos.notes`, and LAN sync protocol. | v0.3 Draft |
-| **Sporos CLI (`cli/sporos.mjs`)** | Zero-dependency Node.js packager, validator, inspector, relational `graph` resolver, pedagogical `audit` + `attest-init` + `--classroom` stewardship gate, unpacker, and Ed25519 signer/verifier. | v0.3 Working |
-| **Example Bundles (`examples/`)** | `genesis.sporos` (`commons`, self-documenting meta-bundle + 16-bit theme) + steward-verified `classroom` pair `geometry-foundations.sporos` ↔ `everyday-geometry.sporos` (7 live cross-bundle bridges, Grade A 100/100 syllabus audit). | v0.3 Built |
-| **Sporos Reader (`reader/`)** | Free, passive, read-only multi-bundle browser viewer with **Spore Spill**, Pokémon/MTG **Collectible Cards**, **16-Bit Overworld** ocean bridges, **3D Cosmos** astronomical orrery (**WebGL2** + **Canvas2D 3D** toggle), optional **SQL Schema**, **atomized hover cards**, **viewport-triggered syllabus lazy loading**, **Steward Verified** badge + **Steward's Note** drawer callouts, **Attract Mode**, **X-Ray Mode** (including `Audit` tab), offline search, **Copy PRIME**, and **Whiteboard** sidecars. | v0.3 MVP |
+| **`.sporos` Format (`spec/`)** | Open container spec, RO-Crate JSON-LD manifest, inter-Sporos foreign keys (`bundleId`, `linkedBundles`, `transmutation`), glass-box `stewardship.json` human attestation, **v0.4 Post-Quantum & Passkey `seal.json`**, `PRIME.md`, `attract.json`, per-user profile `.sporos.notes`, and LAN sync protocol. | v0.4 Draft |
+| **Post-Quantum Crypto (`lib/pqc-slh-dsa.mjs`)** | Zero-dependency **NIST FIPS 205 `SLH-DSA-SHA2-128f`** stateless pure-SHA-256 Post-Quantum signatures shared identically between Node CLI and browser **Sporos Viewport** (~35 ms offline verify). | v0.4 Working |
+| **Sporos CLI (`cli/sporos.mjs`)** | Zero-dependency Node.js packager, validator, inspector, relational `graph` resolver, pedagogical `audit` + `attest-init` + `--classroom` stewardship gate, and `--pqc-sign` / `--trusted-keys` sealer/verifier. | v0.4 Working |
+| **Example Bundles (`examples/`)** | `genesis.sporos` (`commons`, self-documenting meta-bundle + 16-bit theme) + **PQC-sealed**, steward-verified `classroom` pair `geometry-foundations.sporos` ↔ `everyday-geometry.sporos` (7 live cross-bundle bridges, Grade A 100/100 audit). | v0.4 Built & PQC Sealed |
+| **Sporos Viewport (`viewport/`)** | Free, passive, read-only multi-bundle browser viewport with **Spore Spill**, **Collectible Cards**, **16-Bit Overworld**, **3D Cosmos** (**WebGL2** + **Canvas2D 3D**), **SQL Schema**, **Broken-Seal Quarantine** (*"Throw Away If Seal Broken"*), **NIST FIPS 205 PQC** + **Passwordless WebAuthn Passkey** verification, **Per-User Profile Spore Notes**, **Steward's Note** drawer callouts, **X-Ray Mode** (`Audit` tab), offline search, **Copy PRIME**, and **Whiteboard** sidecars. | v0.4 MVP |
+| **School Local AI Hub (`docs/school-hub-architecture.md`)** | On-premises campus LAN architecture (Lenovo SMB server + passive NVIDIA AI GPU) for 1–2 semester tech-school pilots—zero cloud fees, zero student data leaving campus. | Pilot Blueprint |
 | **Heinzel (`docs/heinzel-concept.md`)** | Zero-screen bedside ESP32-S3 capture & voice puck feeding two-phase Night Shift scouting into `.sporos` bundles. | Parked Concept (Next Repo) |
 
 ---
@@ -33,53 +35,38 @@ Double-click a `.sporos` file and a topic physically spills across your screen�
 Requires **Node.js 22+** (uses only Node built-in modules—zero `npm install` required).
 
 ```bash
-# 1. Build and validate bundles (classroom bundles enforce human stewardship verification)
-node cli/sporos.mjs pack examples/genesis dist/genesis.sporos --strict
-node cli/sporos.mjs pack examples/geometry-foundations dist/geometry-foundations.sporos --strict
-node cli/sporos.mjs pack examples/everyday-geometry dist/everyday-geometry.sporos --embed dist/geometry-foundations.sporos --strict
+# 1. Generate a Post-Quantum NIST FIPS 205 (SLH-DSA-SHA2-128f) keypair
+node cli/sporos.mjs keygen --pqc --out keys/school-hub --label "Metro Tech School Hub"
 
-# 2. Run a 5-pillar Syllabus Completeness & Pedagogical Stewardship Audit
+# 2. Pack and Post-Quantum seal classroom bundles (classroom gate enforces human stewardship)
+node cli/sporos.mjs pack examples/geometry-foundations dist/geometry-foundations.sporos --pqc-sign keys/school-hub.pqc.private.json --strict
+node cli/sporos.mjs pack examples/everyday-geometry dist/everyday-geometry.sporos --embed dist/geometry-foundations.sporos --pqc-sign keys/school-hub.pqc.private.json --strict
+
+# 3. Verify integrity + Post-Quantum seal against pinned school trusted keys
+node cli/sporos.mjs verify dist/everyday-geometry.sporos --trusted-keys viewport/trusted-keys.json --strict
+
+# 4. Run a 5-pillar Syllabus Completeness & Pedagogical Stewardship Audit
 node cli/sporos.mjs audit dist/everyday-geometry.sporos
 node cli/sporos.mjs attest-init path/to/my-unit --steward "Ms. Rivera" --grade "Grade 9 Geometry"
 
-# 3. Resolve inter-Sporos foreign-key bridges across multiple bundles
+# 5. Resolve inter-Sporos foreign-key bridges across multiple bundles
 node cli/sporos.mjs graph dist/everyday-geometry.sporos dist/geometry-foundations.sporos dist/genesis.sporos
 
-# 4. Inspect a single bundle (metadata, rootHash, stewardship grade, graph nodes, and provenance)
-node cli/sporos.mjs inspect dist/everyday-geometry.sporos
-
-# 5. Run the test suite
+# 6. Run the automated test suite (11 tests including FIPS 205 PQC & rogue-key rejection)
 node --test tests/cli.test.mjs
 
-# 6. Launch the passive Sporos Reader locally
-npx --yes serve reader   # or: python3 -m http.server 8080 --directory reader
+# 7. Launch the passive Sporos Viewport locally
+npx --yes serve viewport   # or: python3 -m http.server 8080 --directory viewport
 ```
 
-Open the Reader in a browser: click **"Geometry ↔ Everyday Life"** to open the capsulized `everyday-geometry.sporos` syllabus in **Cards** view. Notice the **`Steward Verified · A`** badge in the top bar (click it to jump straight into X-Ray → `Audit`), open **`Seasonal Solar Panel Tilt`** to see the teacher's **"Steward's Note"** and audited AI comprehension check, and pan right over the Sealed Linked Deck (or switch to **Overworld** / **Cosmos**) to watch `links/geometry-foundations.sporos` automatically lazy-load and draw live paths between related concepts.
+Open **Sporos Viewport** in a browser: click **"Geometry ↔ Everyday Life"** to open the PQC-sealed `everyday-geometry.sporos` syllabus (`PQC Sealed · A` in the top bar). Open **`Seasonal Solar Panel Tilt`** to see the teacher's **"Steward's Note"** + audited AI Comprehension Check alongside the active user's **Profile Notes** (switch **`Profile`** in the dock between `Alex (Student)` and `Ms. Rivera (Instructor)` to see personal spore-linked notes swap live without modifying the sealed file). Click **`⚠ Test Broken Seal`** to run a live tamper simulation and watch the **"SEAL BROKEN — THROW AWAY THIS FILE"** quarantine screen trigger immediately.
 
-### Pedagogical Stewardship (Anti-Slop Classroom Gate)
+### Post-Quantum Tamper-Evident Security & Pedagogical Stewardship
 
-AI is great at heavy-lifting research, formatting, and surfacing curriculum gaps—but classroom syllabi must never be blindly AI-generated. Sporos enforces a **tiered human-in-the-loop gate**:
-
-- **`personal` / `commons` bundles** pack freely without `stewardship.json` and display honestly as `Unattested` alongside their `SHA-256 Verified` integrity badge.
-- **`classroom` bundles** (`"sporos:audience": "classroom"` or `--classroom`) **block packing and fail strict validation** unless `stewardship.json` proves:
-  1. Every spore's `contentSha256` matches the exact current file bytes (post-verification edits immediately go `stale`).
-  2. Every spore has a substantive human `rationale` explaining *why* it belongs in the unit.
-  3. Every AI-assisted (`probabilistic`) spore has a passed creator `comprehensionCheck` proving the teacher verified and understood the material.
-  4. Zero unresolved `critical` syllabus gaps remain (topics may be marked `intentionally-deferred` with an explicit human `resolutionNote`).
-
-### Signing an Immutable `.sporos` Bundle
-
-```bash
-# Generate an Ed25519 creator keypair
-node cli/sporos.mjs keygen --out keys/creator
-
-# Pack and seal with a cryptographic signature
-node cli/sporos.mjs pack examples/genesis dist/genesis.sporos --sign keys/creator.private.pem
-
-# Verify integrity and signature
-node cli/sporos.mjs verify dist/genesis.sporos --pubkey keys/creator.public.pem
-```
+- **"Throw Away If Seal Broken" Quarantine:** Any single-byte edit, injected unlisted file, or broken Post-Quantum/Passkey signature immediately blocks trust with a forensic **Broken-Seal Quarantine** overlay.
+- **Post-Quantum (`SLH-DSA-SHA2-128f`) + Passwordless Passkeys (`WebAuthn ES256`):** Pure-SHA-256 stateless NIST FIPS 205 seals resist quantum forgery, pinned against `trusted-keys.json` so rogue re-signing is rejected, while teachers seal with a single Touch ID / Face ID / Windows Hello / YubiKey tap (zero passwords).
+- **Anti-Slop Classroom Gate:** `personal`/`commons` bundles pack freely as `Unattested`, while `classroom` bundles block packing/validation until `stewardship.json` verifies every spore's `contentSha256`, substantive human `rationale`, passed `comprehensionCheck` on AI-assisted spores, and zero open `critical` syllabus gaps.
+- **Immutable Master + Local User-Profile Notes:** Student notes never alter the `.sporos` archive; they live in each user's local profile sidecar (`.sporos.notes`) and link cleanly to each `sporeId` at Viewport load time.
 
 ---
 
@@ -88,22 +75,26 @@ node cli/sporos.mjs verify dist/genesis.sporos --pubkey keys/creator.public.pem
 ```text
 Sporos/
 ├── spec/
-│   ├── SPEC.md                        # Complete v0.3 format, linking & stewardship specification
-│   ├── schemas/                       # JSON Schemas (Draft 2020-12) for manifest, stewardship, attract, leads, notes
+│   ├── SPEC.md                        # Complete v0.4 format, linking, stewardship & PQC seal spec
+│   ├── schemas/                       # JSON Schemas (Draft 2020-12): manifest, seal, stewardship, attract, leads, notes
 │   └── protocol/lan-sync-v0.1.md      # Hash-matched mDNS + WebSocket classroom sync spec
+├── lib/
+│   └── pqc-slh-dsa.mjs                # Zero-dependency NIST FIPS 205 SLH-DSA-SHA2-128f PQC crypto
 ├── cli/
-│   └── sporos.mjs                     # Zero-dependency pack / validate / audit / attest-init / graph / inspect / sign CLI
+│   └── sporos.mjs                     # Zero-dependency pack / validate / audit / attest-init / graph / PQC keygen CLI
 ├── examples/
 │   ├── genesis/                       # Source tree for genesis.sporos (including 16-bit /theme/)
 │   ├── geometry-foundations/          # Steward-verified classroom primary-key geometry bundle
-│   └── everyday-geometry/             # Steward-verified classroom applied geometry bundle (Grade A, 100/100)
-├── dist/                              # Pre-built .sporos bundles (genesis, geometry-foundations, everyday-geometry)
-├── reader/                            # Zero-dependency passive Sporos Reader web app (Spill, Cards, Overworld, 3D Cosmos, Schema, Audit)
+│   ├── everyday-geometry/             # Steward-verified classroom applied geometry bundle (Grade A, 100/100)
+│   └── trusted-keys.json              # Pinned demo School Hub PQC public key (public only)
+├── dist/                              # Pre-built PQC-sealed classroom & commons .sporos bundles
+├── viewport/                          # Zero-dependency passive Sporos Viewport web app
 ├── docs/
+│   ├── school-hub-architecture.md     # Tech-School Pilot & Lenovo/NVIDIA Local AI Hub blueprint
 │   ├── format-kinks-and-decisions.md  # Format trade-offs & kinks uncovered during prototyping
 │   └── heinzel-concept.md             # Parked design notes for the Heinzel night-shift device
 └── tests/
-    └── cli.test.mjs                   # End-to-end automated format, linking & stewardship gate tests
+    └── cli.test.mjs                   # End-to-end automated format, linking, stewardship & PQC tests
 ```
 
 ---

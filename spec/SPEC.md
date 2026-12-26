@@ -228,7 +228,7 @@ Classroom projection, hash-matched zero-code auto-join, Grab-the-Wheel takeover,
 - **`classroom` (or CLI `--classroom`):** Strictly enforces a valid, fresh **`stewardship.json`** (see [`spec/schemas/stewardship.schema.json`](schemas/stewardship.schema.json)) before packing or validating cleanly:
   1. Every spore in `@graph` MUST have an attestation entry (`human-authored` or `human-verified`) with a non-trivial human `rationale` (≥ 20 characters explaining *why* the concept belongs in the unit).
   2. Every `probabilistic` (AI-assisted) spore MUST include a passed **`comprehensionCheck`** (`prompt` + creator's own `humanResponse` + `status: "passed"`), verifying that the teacher understands the claims and can defend them in class.
-  3. **Post-Verification Drift Protection (`contentSha256`):** Each attestation stores the exact SHA-256 hex digest of the spore file at verification time. If an AI or editor alters the spore text afterward without re-attesting, `sporos audit`, `sporos validate`, and Sporos Reader immediately flag the attestation as **`stale`**.
+  3. **Post-Verification Drift Protection (`contentSha256`):** Each attestation stores the exact SHA-256 hex digest of the spore file at verification time. If an AI or editor alters the spore text afterward without re-attesting, `sporos audit`, `sporos validate`, and **Sporos Viewport** immediately flag the attestation as **`stale`**.
   4. **Bidirectional Gap Resolution:** Every `critical` gap surfaced by the syllabus critic or deterministic linter MUST be marked `"addressed"` or `"intentionally-deferred"` with a human `resolutionNote`.
 
 ### Five-Pillar Completeness Grader (`sporos audit`)
@@ -241,5 +241,35 @@ Classroom projection, hash-matched zero-code auto-join, Grab-the-Wheel takeover,
 | **Pedagogical Progression** | 15 | Clear `seed/` thesis, structured `PRIME.md`, numbered Guided Trail (`sporos:trailOrder`), and learning objectives. |
 | **Gap Resolution & Offline Hygiene** | 15 | Zero unresolved `critical` gaps, archived local context, and strict zero-external-URL containment. |
 
-Readers surface the resulting grade, per-spore teacher rationales, and gap decisions transparently in **X-Ray → `Audit`** and inside each spore's Reading Drawer.
+**Sporos Viewport** surfaces the resulting grade, per-spore teacher rationales, and gap decisions transparently in **X-Ray → `Audit`** and inside each spore's Reading Drawer.
+
+---
+
+## 9. Post-Quantum & Passkey Hybrid Sealing (`seal.json`) & Broken-Seal Quarantine (v0.4)
+
+### Tamper-Evident "Throw Away If Seal Broken" Contract
+
+Because classroom `.sporos` bundles are immutable, **Sporos Viewport** verifies every file digest in `checksums.sha256`, every unlisted archive entry, and every cryptographic signature in `seal.json` (and legacy `signature.ed25519`) **before trusting the bundle**:
+
+- If **any** byte inside the bundle was modified, **any** unlisted file was injected, or **any** signature fails verification, Viewport MUST immediately display a blocking **Broken-Seal Quarantine** alarm (*"SEAL BROKEN — THROW AWAY THIS FILE"*) detailing the exact tampered files or invalid signatures, defaulting to **Discard & Close**.
+- **Trusted Key Pinning (`trusted-keys.json`):** Embedding a public key inside an archive proves *internal consistency* (self-signed), not *institutional authority*. To prevent an attacker from modifying a bundle and re-signing it with their own rogue keypair, school/district Viewports pin authorized School Hub & Instructor public key fingerprints (`keyId`) in a read-only `trusted-keys.json` registry.
+
+### Crypto-Agile Hybrid Composite Seal (`seal.json`)
+
+See [`spec/schemas/seal.schema.json`](schemas/seal.schema.json). `seal.json` sits outside `checksums.sha256` (alongside legacy `signature.ed25519`) and covers the exact raw bytes of `checksums.sha256` (whose digest is `rootHash`). A bundle MAY carry multiple co-signatures:
+
+1. **Post-Quantum Stateless Hash-Based Signature (`slh-dsa-sha2-128f`, NIST FIPS 205):**
+   - Purely SHA-256 hash-based (no elliptic curves, no RSA, no lattice assumptions), stateless (no leaf-index reuse hazard), 32-byte public key, ~17 KB signature.
+   - Verifiable offline in both the Node CLI and zero-dependency browser **Sporos Viewport**. Resistant to Shor's algorithm and quantum forgery.
+2. **Passwordless Hardware Passkey (`webauthn-es256`, FIDO2 / WebAuthn):**
+   - Teachers seal bundles with a single biometric or security-key tap (Touch ID, Face ID, Windows Hello, YubiKey) — **zero passwords to remember**.
+   - The WebAuthn `challenge` is set directly to the bundle's `rootHash` bytes; offline verifiers reconstruct `signedBytes = authenticatorData || SHA-256(clientDataJSON)` and verify `ES256` via WebCrypto, checking that `clientDataJSON.challenge` matches `rootHash`.
+   - **Combined Workflow:** In a school deployment, the teacher's hardware Passkey either unwraps their encrypted `SLH-DSA` key via WebAuthn PRF or authenticates to the school's on-prem **Local AI Hub**, which counter-signs the bundle with the institution's pinned `SLH-DSA-SHA2-128f` post-quantum key.
+3. **Classical CLI Key (`ed25519`) & Reserved Lattice Slot (`ml-dsa-65`, FIPS 204):**
+   - Full backwards compatibility with v0.1–v0.3 `signature.ed25519`, plus forward-compatible schema support for `ml-dsa-65`.
+
+### Per-User Profile Spore Notes (`.sporos.notes`)
+
+Because sealed `.sporos` bundles are immutable, student and instructor annotations live outside the archive in each user's local profile (keyed by `(profileId, bundleId, targetRootHash)` and exportable as `.sporos.notes`). At **Sporos Viewport** load time, personal `sporeNotes[]` are linked by `sporeId` and displayed directly inside each spore's drawer and badge overlay—keeping the sealed master file untouched.
+
 

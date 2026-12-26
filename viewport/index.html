@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sporos Reader — Knowledge-First Offline Tabletop &amp; Overworld Viewer</title>
-  <meta name="description" content="Free, zero-dependency, offline-first passive viewer for .sporos knowledge bundles with Spore Spill physics, 16-Bit Overworld rendering, Attract Mode, and Glass-Box X-Ray inspection.">
+  <title>Sporos Viewport — Knowledge-First, Post-Quantum Sealed Offline Viewer</title>
+  <meta name="description" content="Free, zero-dependency, offline-first passive viewport for immutable .sporos knowledge bundles with Post-Quantum (NIST FIPS 205 SLH-DSA) & Passkey verification, Broken-Seal Quarantine, per-user profile notes, Spore Spill, Cards, 16-Bit Overworld, and 3D Cosmos.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%2316120d' stroke='%23e5a246' stroke-width='2'/%3E%3Cpath d='M16 25c4-2.8 6-6.2 6-10 0-4.1-2.7-7.5-6-7.5S10 10.9 10 15c0 3.8 2 7.2 6 10z' fill='%23e5a246'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -14,8 +14,14 @@
   <!-- Full-viewport interactive tabletop / 2D / 3D HUD overlay canvas -->
   <canvas id="tabletop-canvas" aria-label="Interactive Sporos knowledge canvas"></canvas>
 
+  <!-- Persistent Quarantine Banner (only visible if user chooses Read-Only Forensic Inspection on a broken seal) -->
+  <div id="quarantine-banner" class="quarantine-banner hidden" role="alert">
+    <span>⚠ QUARANTINE MODE — SEAL BROKEN: THIS FILE WAS ALTERED AFTER SEALING. DO NOT TRUST OR TEACH FROM IT.</span>
+    <button id="btn-quarantine-discard" class="btn btn-danger-sm" type="button">Discard Broken File</button>
+  </div>
+
   <!-- Arcade Title Screen (auto-crossfades into genesis.sporos Attract Mode) -->
-  <section id="title-overlay" class="title-overlay" aria-label="Sporos Reader Title Screen">
+  <section id="title-overlay" class="title-overlay" aria-label="Sporos Viewport Title Screen">
     <div class="title-card">
       <div class="seed-emblem" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -25,9 +31,9 @@
           <path d="M12 15.5l-3.5-3"/>
         </svg>
       </div>
-      <h1>Sporos Reader</h1>
+      <h1>Sporos Viewport</h1>
       <p class="title-subtitle">
-        A knowledge-first, offline-proof file viewer. Drop any <code>.sporos</code> bundle onto the tabletop—or crack open <code>genesis.sporos</code> to explore how the ecosystem works.
+        A knowledge-first, post-quantum tamper-evident offline viewport. Drop any <code>.sporos</code> bundle onto the tabletop—or open the PQC-sealed classroom syllabus.
       </p>
       <div class="title-actions">
         <button id="btn-open-genesis" class="btn btn-primary" type="button">Explore genesis.sporos</button>
@@ -43,11 +49,11 @@
   </section>
 
   <!-- Minimal Floating Top Bar -->
-  <header class="topbar" aria-label="Reader Controls">
+  <header class="topbar" aria-label="Viewport Controls">
     <div class="topbar-group topbar-left">
       <div class="bundle-brand">
         <span class="bundle-dot" aria-hidden="true"></span>
-        <span id="bundle-title" class="bundle-title">Sporos Reader</span>
+        <span id="bundle-title" class="bundle-title">Sporos Viewport</span>
       </div>
       <span id="verify-badge" class="verify-badge">Ready</span>
       <label class="btn btn-ghost" for="file-input" title="Open or add one or more local .sporos files (100% offline)">+ Add…</label>
@@ -79,13 +85,17 @@
         <div id="search-results" class="search-results hidden" role="listbox"></div>
       </div>
       <button id="btn-copy-prime" class="btn" type="button" title="Copy PRIME.md system prompt for any AI model">PRIME</button>
-      <button id="btn-export-notes" class="btn btn-ghost" type="button" title="Export local Whiteboard notes (.sporos.notes)">Notes (<span id="notes-count">0</span>)</button>
+      <button id="btn-export-notes" class="btn btn-ghost" type="button" title="Export active user profile's .sporos.notes sidecar">Notes (<span id="notes-count">0</span>)</button>
     </div>
   </header>
 
   <!-- Multi-Bundle Workspace Dock (Below Topbar Left) -->
-  <nav id="workspace-dock" class="workspace-dock" aria-label="Loaded .sporos Bundles">
+  <nav id="workspace-dock" class="workspace-dock" aria-label="Loaded .sporos Bundles and User Profile">
     <div id="bundle-chips" class="bundle-chips"></div>
+    <label class="profile-pill" title="Active local user profile — personal notes link to spores at Viewport load time without modifying the sealed .sporos file">
+      <span class="profile-label">Profile</span>
+      <select id="profile-select" class="profile-select" aria-label="Active User Profile"></select>
+    </label>
     <div id="cosmos-controls" class="cosmos-controls hidden" role="group" aria-label="3D Cosmos Engine Controls">
       <button id="btn-engine-webgl" class="cosmos-pill-btn active" type="button" title="Hardware WebGL2 3D Shaders">WebGL2</button>
       <button id="btn-engine-2d" class="cosmos-pill-btn" type="button" title="Zero-WebGL Canvas2D Projected 3D">2D-3D</button>
@@ -93,7 +103,8 @@
       <button id="btn-cosmos-pause" class="cosmos-pill-btn" type="button" title="Pause or resume planetary orbits">⏸ Orbits</button>
     </div>
     <button id="btn-glide-portal" class="dock-portal hidden" type="button" title="Pan/fly camera over to the linked syllabus portal to lazy-load it">→ Pan to Linked Portal</button>
-    <button id="btn-load-geo-pair" class="dock-action" type="button" title="Open Everyday Geometry syllabus (with embedded lazy-loading Geometry Foundations)">+ Everyday Geometry Syllabus</button>
+    <button id="btn-load-geo-pair" class="dock-action" type="button" title="Open PQC-sealed Everyday Geometry syllabus (with embedded lazy-loading Geometry Foundations)">+ Everyday Geometry Syllabus</button>
+    <button id="btn-demo-tamper" class="dock-tamper" type="button" title="IT Pilot Demo: Simulate an unauthorized 1-byte edit to test the Broken-Seal Quarantine alarm">⚠ Test Broken Seal</button>
   </nav>
 
   <!-- Atomized Intermediary Hover Preview Card (Icon -> Hover Card -> Click Flyout) -->
@@ -109,8 +120,8 @@
     <div class="hc-footer">Click to open full brief →</div>
   </div>
 
-  <!-- Right Spore Reading Drawer -->
-  <aside id="reader-drawer" class="reader-drawer hidden" aria-label="Spore Reader Panel">
+  <!-- Right Spore Viewport Drawer -->
+  <aside id="reader-drawer" class="reader-drawer hidden" aria-label="Spore Detail Panel">
     <div class="drawer-header">
       <div>
         <div id="drawer-meta" class="drawer-meta-row"></div>
@@ -119,6 +130,17 @@
       <button id="btn-close-drawer" class="btn btn-ghost" type="button" aria-label="Close panel">✕</button>
     </div>
     <div id="drawer-body" class="drawer-body"></div>
+    <div id="drawer-profile-notes" class="drawer-profile-notes hidden" aria-label="Personal Profile Notes on This Spore">
+      <div class="profile-notes-header">
+        <span id="pn-heading">My Profile Notes</span>
+        <span class="pn-hint">Saved in local profile · immutable file untouched</span>
+      </div>
+      <div id="pn-list" class="pn-list"></div>
+      <div class="pn-composer">
+        <input id="pn-input" class="pn-input" type="text" placeholder="Add a personal study note linked to this spore…">
+        <button id="pn-add-btn" class="btn btn-primary pn-add-btn" type="button">Add</button>
+      </div>
+    </div>
     <div id="drawer-links" class="drawer-links"></div>
   </aside>
 
@@ -136,6 +158,10 @@
       </div>
     </div>
     <div id="xray-content" class="xray-content"></div>
+    <div id="xray-actions" class="xray-actions hidden">
+      <button id="btn-passkey-seal" class="xray-action-btn" type="button" title="Sign this bundle's rootHash with a passwordless hardware Passkey (Touch ID / Face ID / Windows Hello / YubiKey)">🔑 Passkey Seal</button>
+      <button id="btn-xray-tamper" class="xray-action-btn danger" type="button" title="Simulate unauthorized file alteration to trigger Broken-Seal Quarantine">⚠ Simulate Tamper</button>
+    </div>
   </section>
 
   <!-- Relational Transmutation Callout Bar (Bottom Center) -->
@@ -155,11 +181,33 @@
     Drag spores · Scroll to zoom · Double-click empty space for Whiteboard note · Press X for X-Ray
   </div>
 
+  <!-- Broken-Seal Quarantine Modal ("Throw Away If Seal Broken") -->
+  <div id="broken-seal-modal" class="broken-seal-modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="bs-heading">
+    <div class="broken-seal-card">
+      <div class="broken-seal-stripe">
+        <span>⚠ CRYPTOGRAPHIC SEAL BROKEN — THROW AWAY THIS FILE</span>
+      </div>
+      <div class="broken-seal-body">
+        <h2 id="bs-heading">Do Not Trust or Teach From This File</h2>
+        <p id="bs-subtitle" class="bs-subtitle"></p>
+        <div class="bs-forensics-label">Detected Integrity &amp; Post-Quantum Seal Failures:</div>
+        <ul id="bs-reasons" class="bs-reasons"></ul>
+        <p class="bs-advice">
+          <strong>Why this happened:</strong> Someone altered at least one byte inside this <code>.sporos</code> container after it was sealed—or attempted to forge <code>checksums.sha256</code> without the school's pinned NIST FIPS 205 Post-Quantum key. Discard this copy and fetch a clean sealed bundle from your School Hub.
+        </p>
+        <div class="bs-actions">
+          <button id="bs-inspect" class="btn btn-ghost" type="button">Inspect in Read-Only Quarantine</button>
+          <button id="bs-discard" class="btn btn-danger" type="button">Discard &amp; Close File (Recommended)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Tabletop Whiteboard Modal (Sidecar .sporos.notes) -->
   <div id="whiteboard-modal" class="whiteboard-modal hidden" role="dialog" aria-modal="true" aria-labelledby="wb-heading">
     <div class="whiteboard-card">
       <h3 id="wb-heading">Tabletop Whiteboard — Crystallize Draft Spore</h3>
-      <p class="whiteboard-sub">Saved to your local <code>.sporos.notes</code> sidecar without mutating the sealed master bundle.</p>
+      <p class="whiteboard-sub">Saved to your active user profile's <code>.sporos.notes</code> sidecar without mutating the sealed master bundle.</p>
       <input id="wb-title" class="wb-input" type="text" placeholder="Short title or insight (e.g., 'Why derived rootHash works')">
       <textarea id="wb-body" class="wb-textarea" rows="3" placeholder="Jot down a thought, analogy, or question…"></textarea>
       <svg id="wb-sketch" class="wb-sketch" viewBox="0 0 420 140" aria-label="Freehand SVG sketch pad"></svg>
@@ -174,7 +222,7 @@
   </div>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <div id="drop-veil" class="drop-veil hidden">Drop .sporos bundle to spill onto tabletop</div>
+  <div id="drop-veil" class="drop-veil hidden">Drop .sporos bundle to open in Sporos Viewport</div>
 
   <script type="module" src="app.js"></script>
 </body>

@@ -1,18 +1,48 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sporos.org/schemas/v0.1/notes.schema.json",
-  "title": "Sporos Sidecar Notes (.sporos.notes v0.1)",
-  "description": "Mutable learner/collaborator annotations, Whiteboard SVG sketches, and Draft Spores stored beside an immutable .sporos bundle.",
+  "title": "Sporos User-Profile Sidecar Notes (.sporos.notes v0.4)",
+  "description": "Mutable user-profile annotations linked to specific spores inside an immutable .sporos bundle, plus canvas Whiteboard Draft Spores and SVG sketches.",
   "type": "object",
-  "required": ["schemaVersion", "targetRootHash", "draftSpores"],
+  "required": ["schemaVersion", "targetRootHash"],
   "properties": {
-    "schemaVersion": { "const": "0.1" },
+    "schemaVersion": { "enum": ["0.1", "0.4"] },
+    "bundleId": { "type": "string" },
     "targetRootHash": {
       "type": "string",
       "pattern": "^sha256:[a-f0-9]{64}$"
     },
+    "profile": {
+      "type": "object",
+      "description": "Local user profile that owns these notes (merged at Sporos Viewport load time without mutating the sealed bundle).",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "enum": ["student", "instructor", "researcher"] }
+      }
+    },
     "authorHandle": { "type": "string" },
     "updatedAt": { "type": "string" },
+    "sporeNotes": {
+      "type": "array",
+      "description": "Personal notes linked directly to a specific spore @id inside the immutable bundle and rendered when opening that spore in Sporos Viewport.",
+      "items": {
+        "type": "object",
+        "required": ["id", "sporeId", "body", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "sporeId": { "type": "string", "minLength": 1 },
+          "body": { "type": "string", "minLength": 1 },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        }
+      }
+    },
     "pinnedPositions": {
       "type": "object",
       "additionalProperties": {

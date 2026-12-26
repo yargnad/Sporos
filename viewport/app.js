@@ -1,15 +1,16 @@
 /**
- * Sporos Reader MVP (v0.2.5) — Syllabus-Capsulized Multi-Bundle & Atomized UI Controller
+ * Sporos Viewport (v0.4) — Post-Quantum Tamper-Evident Multi-Bundle Offline Viewer
  * Features:
- *   - 4 Visual Modes: Spore Spill | Collectible Cards (Pokémon/MTG) | 16-Bit Overworld | SQL Schema
- *   - Atomized Progressive Disclosure: Icon/Card -> Floating Intermediary Hover Card -> Right Flyout Drawer
- *   - Viewport-Triggered Lazy Loading: Linked .sporos portals stay unloaded until panned into view (or clicked),
- *     then mount seamlessly from embedded links/*.sporos (STORE) or companion files and draw live bridges!
- *   - Arcade Attract Mode, Glass-Box X-Ray, Offline Search, Copy PRIME, Whiteboard Sidecars (.sporos.notes)
+ *   - 5 Visual Modes: Spore Spill | Collectible Cards | 16-Bit Overworld | 3D Cosmos (WebGL2 + Canvas2D 3D) | SQL Schema
+ *   - Post-Quantum (NIST FIPS 205 SLH-DSA-SHA2-128f) + WebAuthn Passkey Seal Verification & Trusted Key Pinning
+ *   - Blocking Broken-Seal Quarantine ("Throw Away If Seal Broken") + Live IT Pilot Tamper Simulator
+ *   - Per-User Profile Spore Notes loaded at Viewport load time without mutating immutable .sporos files
+ *   - Pedagogical Stewardship Audit, Attract Mode, Glass-Box X-Ray, Offline Search, Copy PRIME, Whiteboard Sidecars
  * License: AGPL-3.0
  */
 
-import { loadSporosBuffer, querySearchIndex } from './zip-reader.js';
+import { loadSporosBuffer, querySearchIndex, buildTamperedDemoBuffer } from './zip-reader.js';
+import { sealRootHashWithPasskey, isWebAuthnSupported } from './passkey.js';
 import { renderMarkdown } from './markdown.js';
 import { SporePhysics } from './physics.js';
 import { OverworldRenderer } from './overworld.js';
@@ -22,6 +23,8 @@ const canvas = document.getElementById('tabletop-canvas');
 const ctx = canvas.getContext('2d');
 
 const dom = {
+  quarantineBanner: document.getElementById('quarantine-banner'),
+  btnQuarantineDiscard: document.getElementById('btn-quarantine-discard'),
   titleOverlay: document.getElementById('title-overlay'),
   countdownLabel: document.getElementById('countdown-label'),
   countdownFill: document.getElementById('countdown-fill'),
@@ -52,8 +55,10 @@ const dom = {
   notesCount: document.getElementById('notes-count'),
   workspaceDock: document.getElementById('workspace-dock'),
   bundleChips: document.getElementById('bundle-chips'),
+  profileSelect: document.getElementById('profile-select'),
   btnGlidePortal: document.getElementById('btn-glide-portal'),
   btnLoadGeoPair: document.getElementById('btn-load-geo-pair'),
+  btnDemoTamper: document.getElementById('btn-demo-tamper'),
   hoverCard: document.getElementById('hover-card'),
   hcBadge: document.getElementById('hc-badge'),
   hcPower: document.getElementById('hc-power'),
@@ -65,10 +70,18 @@ const dom = {
   drawerMeta: document.getElementById('drawer-meta'),
   drawerTitle: document.getElementById('drawer-title'),
   drawerBody: document.getElementById('drawer-body'),
+  drawerProfileNotes: document.getElementById('drawer-profile-notes'),
+  pnHeading: document.getElementById('pn-heading'),
+  pnList: document.getElementById('pn-list'),
+  pnInput: document.getElementById('pn-input'),
+  pnAddBtn: document.getElementById('pn-add-btn'),
   drawerLinks: document.getElementById('drawer-links'),
   btnCloseDrawer: document.getElementById('btn-close-drawer'),
   xrayPanel: document.getElementById('xray-panel'),
   xrayContent: document.getElementById('xray-content'),
+  xrayActions: document.getElementById('xray-actions'),
+  btnPasskeySeal: document.getElementById('btn-passkey-seal'),
+  btnXrayTamper: document.getElementById('btn-xray-tamper'),
   xrayTabs: [...document.querySelectorAll('.xray-tab')],
   transmutationBar: document.getElementById('transmutation-bar'),
   transmutationRoute: document.getElementById('transmutation-route'),
@@ -76,6 +89,11 @@ const dom = {
   attractBanner: document.getElementById('attract-banner'),
   attractCaption: document.getElementById('attract-caption'),
   tabletopHint: document.getElementById('tabletop-hint'),
+  brokenSealModal: document.getElementById('broken-seal-modal'),
+  bsSubtitle: document.getElementById('bs-subtitle'),
+  bsReasons: document.getElementById('bs-reasons'),
+  bsInspect: document.getElementById('bs-inspect'),
+  bsDiscard: document.getElementById('bs-discard'),
   wbModal: document.getElementById('whiteboard-modal'),
   wbTitle: document.getElementById('wb-title'),
   wbBody: document.getElementById('wb-body'),
@@ -95,14 +113,26 @@ const cosmos = new CosmosView(glCanvas);
 
 const BUNDLE_COLORS = ['#e5a246', '#5da88c', '#d9774a', '#6ba3be', '#c78d6b'];
 
+const DEFAULT_PROFILES = [
+  { id: 'student-alex', name: 'Alex (Student)', role: 'student' },
+  { id: 'instructor-rivera', name: 'Ms. Rivera (Instructor)', role: 'instructor' },
+];
+
 const state = {
+  trustedKeys: [],
+  trustedInstitution: 'Unpinned Local Mode',
+  profiles: [...DEFAULT_PROFILES],
+  activeProfileId: 'student-alex',
+  sporeNotes: [],         // Per-spore personal notes for (activeProfileId, activeBundle)
+  pendingQuarantine: null, // { bundle, replace, switchView, startAttract, keepCamera }
+  passkeyCoSeals: new Map(), // rootHash -> webauthn-es256 signatureRecord
   bundles: [],
   activeBundleId: null,
   resolved: { bridges: [], referencedKeys: new Set(), foreignKeys: new Set(), unloadedPortals: [] },
-  spillPortals: [],      // Horizon portals in Spore Spill mode
-  portalCharge: new Map(), // bundleId -> 0..1 viewport lazy-load charge
+  spillPortals: [],
+  portalCharge: new Map(),
   loadingPortals: new Set(),
-  view: 'spill',         // 'spill' | 'cards' | 'overworld' | 'relations'
+  view: 'spill',
   xray: false,
   xrayTab: 'node',
   selectedKey: null,
@@ -187,22 +217,47 @@ function logLanPacket(type, payload) {
 }
 
 // ============================================================================
-// Multi-Bundle Workspace & Syllabus Lazy-Loading
+// Multi-Bundle Workspace, Broken-Seal Quarantine & Syllabus Lazy-Loading
 // ============================================================================
+function showBrokenSealQuarantine(bundle, mountOpts) {
+  state.pendingQuarantine = { bundle, ...mountOpts };
+  dom.bsSubtitle.textContent = `File "${bundle.filename}" (${bundle.rootEntity.name || bundle.bundleId}) failed tamper-evident verification in Sporos Viewport.`;
+  dom.bsReasons.innerHTML = '';
+  const reasons = bundle.sealFailureReasons.length > 0
+    ? bundle.sealFailureReasons
+    : ['Cryptographic seal or SHA-256 integrity check failed.'];
+  for (const r of reasons) {
+    const li = document.createElement('li');
+    li.textContent = r;
+    dom.bsReasons.appendChild(li);
+  }
+  dom.brokenSealModal.classList.remove('hidden');
+}
+
+function mountVerifiedOrQuarantinedBundle(bundle, { replace = false, switchView = null, startAttract = false, keepCamera = false } = {}) {
+  if (replace) {
+    state.bundles = [bundle];
+    state.portalCharge.clear();
+  } else {
+    const idx = state.bundles.findIndex((b) => b.bundleId === bundle.bundleId);
+    if (idx >= 0) state.bundles[idx] = bundle;
+    else state.bundles.push(bundle);
+  }
+  state.activeBundleId = bundle.bundleId;
+  rebuildWorkspace({ switchView, startAttract, keepCamera });
+  return bundle;
+}
+
 async function addSporosBuffer(buf, filename, { replace = false, switchView = null, startAttract = false, keepCamera = false } = {}) {
   try {
-    const bundle = await loadSporosBuffer(buf, filename);
-    if (replace) {
-      state.bundles = [bundle];
-      state.portalCharge.clear();
-    } else {
-      const idx = state.bundles.findIndex((b) => b.bundleId === bundle.bundleId);
-      if (idx >= 0) state.bundles[idx] = bundle;
-      else state.bundles.push(bundle);
+    const bundle = await loadSporosBuffer(buf, filename, { trustedKeys: state.trustedKeys });
+    if (bundle.sealBroken) {
+      stopAttractMode();
+      dismissTitleScreen();
+      showBrokenSealQuarantine(bundle, { replace, switchView, startAttract, keepCamera });
+      return null;
     }
-    state.activeBundleId = bundle.bundleId;
-    rebuildWorkspace({ switchView, startAttract, keepCamera });
-    return bundle;
+    return mountVerifiedOrQuarantinedBundle(bundle, { replace, switchView, startAttract, keepCamera });
   } catch (err) {
     console.error(err);
     showToast(`Failed to open .sporos: ${err.message}`);
@@ -244,8 +299,7 @@ function rebuildWorkspace({ switchView = null, startAttract = false, keepCamera 
     radius: 50,
   }));
 
-  state.draftSpores = loadLocalSidecar(active.rootHash);
-  dom.notesCount.textContent = String(state.draftSpores.length);
+  loadActiveProfileSidecar(active);
 
   state.trailNodes = active.spores
     .filter((s) => Number.isInteger(s['sporos:trailOrder']))
@@ -254,22 +308,26 @@ function rebuildWorkspace({ switchView = null, startAttract = false, keepCamera 
   state.trailIndex = -1;
   updateTrailLabel();
 
-  // Topbar title & verification + pedagogical stewardship summary
+  // Topbar title, Quarantine banner, & Post-Quantum + Stewardship badge summary
   const allVerified = state.bundles.every((b) => b.integrityStatus === 'verified' || b.integrityStatus === 'verified-sealed');
-  const anyTampered = state.bundles.some((b) => b.integrityStatus === 'tampered');
+  const anyBroken = state.bundles.some((b) => b.sealBroken);
   const anyStale = state.bundles.some((b) => b.audit?.stewardStatus === 'stale');
   const anyFailedClassroom = state.bundles.some((b) => b.audit?.enforceClassroom && !b.audit?.classroomGatePassed);
   const allStewardVerified = state.bundles.every((b) => b.audit?.stewardStatus === 'steward-verified');
+  const allPqcTrusted = state.bundles.every((b) => b.sealReport?.status === 'verified-pqc-trusted');
+  const allPqcValid = state.bundles.every((b) => b.sealReport?.quantumSafe && b.sealReport?.status?.startsWith('verified-pqc'));
+
+  dom.quarantineBanner.classList.toggle('hidden', !anyBroken);
 
   dom.bundleTitle.textContent = state.bundles.length > 1
     ? `${state.bundles.length} Linked Bundles`
     : (active.rootEntity.name || active.filename);
 
   dom.verifyBadge.className = 'verify-badge';
-  if (anyTampered) {
-    dom.verifyBadge.textContent = 'Tampered!';
+  if (anyBroken) {
+    dom.verifyBadge.textContent = 'SEAL BROKEN!';
     dom.verifyBadge.classList.add('bad');
-    dom.verifyBadge.title = 'SHA-256 checksum mismatch detected. Click to inspect Audit.';
+    dom.verifyBadge.title = 'QUARANTINE: Cryptographic seal or SHA-256 verification failed. Click for forensics.';
   } else if (anyStale) {
     dom.verifyBadge.textContent = 'Stale Attestation!';
     dom.verifyBadge.classList.add('warn');
@@ -278,6 +336,16 @@ function rebuildWorkspace({ switchView = null, startAttract = false, keepCamera 
     dom.verifyBadge.textContent = 'Unattested Classroom!';
     dom.verifyBadge.classList.add('warn');
     dom.verifyBadge.title = 'Classroom bundle has incomplete human stewardship attestation. Click to inspect Audit.';
+  } else if (allVerified && allPqcTrusted && allStewardVerified) {
+    dom.verifyBadge.textContent = state.bundles.length > 1
+      ? `${state.bundles.length} PQC Sealed`
+      : `PQC Sealed · ${active.audit.grade}`;
+    dom.verifyBadge.classList.add('ok');
+    dom.verifyBadge.title = `NIST FIPS 205 SLH-DSA Post-Quantum Trusted Seal (${active.sealReport.verifyMs}ms) + Human Steward Verified (${active.audit.score}/100, Grade ${active.audit.grade}). Click for Audit.`;
+  } else if (allVerified && allPqcValid) {
+    dom.verifyBadge.textContent = `PQC Sealed`;
+    dom.verifyBadge.classList.add('ok');
+    dom.verifyBadge.title = `NIST FIPS 205 SLH-DSA Post-Quantum Seal verified (${active.sealReport.verifyMs}ms). Click for Audit.`;
   } else if (allVerified && allStewardVerified) {
     dom.verifyBadge.textContent = state.bundles.length > 1
       ? `${state.bundles.length} Steward Verified`
@@ -302,6 +370,7 @@ function rebuildWorkspace({ switchView = null, startAttract = false, keepCamera 
     bundles: state.bundles.map((b) => b.bundleId),
     bridges: state.resolved.bridges.length,
     unloadedPortals: state.resolved.unloadedPortals.length,
+    profile: state.activeProfileId,
     view: state.view,
   });
 
@@ -707,6 +776,8 @@ function openDrawerForSpore(bundle, entity) {
         ? { text: 'Unattested ⚠', cls: 'probabilistic' }
         : null;
 
+  const sporeProfileNotes = getSporeNotesFor(bundle, id);
+
   dom.drawerMeta.innerHTML = '';
   const tags = [
     { text: bundle.rootEntity.name || bundle.bundleId, cls: '' },
@@ -714,6 +785,7 @@ function openDrawerForSpore(bundle, entity) {
     { text: `PWR ${Math.round((entity['sporos:weight'] ?? 0.5) * 100)}`, cls: '' },
     { text: layer, cls: layer },
     stewardTag,
+    sporeProfileNotes.length > 0 ? { text: `✎ ${sporeProfileNotes.length} Profile Note${sporeProfileNotes.length === 1 ? '' : 's'}`, cls: 'human' } : null,
     entry ? { text: `${entry.method === 0 ? 'STORE' : 'DEFLATE'} · ${(entry.uncompressedSize / 1024).toFixed(1)} KB`, cls: '' } : null,
   ].filter(Boolean);
 
@@ -772,6 +844,8 @@ function openDrawerForSpore(bundle, entity) {
 
     dom.drawerBody.prepend(box);
   }
+
+  renderSporeProfileNotes(bundle, id);
 
   dom.drawerLinks.innerHTML = '';
   const chips = [];
@@ -846,6 +920,7 @@ function openDrawerForSpore(bundle, entity) {
 }
 
 function openDrawerForDraft(draft) {
+  dom.drawerProfileNotes.classList.add('hidden');
   dom.drawerMeta.innerHTML = `<span class="tag human">SIDE-CAR DRAFT SPORE</span><span class="tag">.sporos.notes</span>`;
   dom.drawerTitle.textContent = draft.title || 'Draft Spore';
   const svgMarkup = (draft.svgPaths && draft.svgPaths.length > 0)
@@ -1014,6 +1089,8 @@ function updateXrayPanel() {
   const active = getActiveBundle();
   if (!active) return;
 
+  dom.xrayActions.classList.toggle('hidden', state.xrayTab !== 'audit');
+
   if (state.xrayTab === 'node') {
     const key = state.hoveredKey || state.selectedKey;
     const node = key ? physics.nodeByKey.get(key) : null;
@@ -1024,27 +1101,50 @@ function updateXrayPanel() {
     dom.xrayContent.textContent = vecLine + JSON.stringify(entity, null, 2);
   } else if (state.xrayTab === 'audit') {
     const ordered = [active, ...state.bundles.filter((b) => b.bundleId !== active.bundleId)];
-    const reports = ordered.map((b) => ({
-      bundleId: b.bundleId,
-      name: b.rootEntity.name || b.filename,
-      audience: b.audit?.audience || 'personal',
-      gradeLevel: b.audit?.gradeLevel || null,
-      steward: b.audit?.steward || null,
-      stewardStatus: b.audit?.stewardStatus || 'unattested',
-      classroomGatePassed: b.audit?.classroomGatePassed ?? true,
-      completenessGrade: b.audit ? `${b.audit.grade} (${b.audit.score}/100)` : null,
-      pillars: b.audit?.pillars || null,
-      learningObjectives: b.audit?.learningObjectives || [],
-      gaps: b.audit?.gaps || [],
-      gateErrors: b.audit?.gateErrors || [],
-      spores: (b.audit?.sporeStatuses || []).map((s) => ({
-        sporeId: s.sporeId,
-        layer: s.layer,
-        status: s.status,
-        sha256Fresh: s.fresh,
-        aiComprehension: s.comprehensionCheck?.status || null,
-      })),
-    }));
+    const reports = ordered.map((b) => {
+      const localPasskey = state.passkeyCoSeals.get(b.rootHash) || null;
+      return {
+        bundleId: b.bundleId,
+        name: b.rootEntity.name || b.filename,
+        cryptographicSeal: {
+          status: b.sealReport?.status || 'unsigned',
+          quantumSafe: Boolean(b.sealReport?.quantumSafe),
+          pinnedInstitution: b.sealReport?.pinned ? state.trustedInstitution : null,
+          verifyMs: b.sealReport?.verifyMs ?? 0,
+          sealBroken: Boolean(b.sealBroken),
+          failureReasons: b.sealFailureReasons || [],
+          signatures: [
+            ...(b.sealReport?.signatures || []),
+            ...(localPasskey ? [{
+              algorithm: localPasskey.algorithm,
+              quantumSafe: false,
+              keyId: localPasskey.keyId,
+              signer: localPasskey.signer,
+              verified: true,
+              pinned: false,
+              sessionPasskeyCoSeal: true,
+            }] : []),
+          ],
+        },
+        audience: b.audit?.audience || 'personal',
+        gradeLevel: b.audit?.gradeLevel || null,
+        steward: b.audit?.steward || null,
+        stewardStatus: b.audit?.stewardStatus || 'unattested',
+        classroomGatePassed: b.audit?.classroomGatePassed ?? true,
+        completenessGrade: b.audit ? `${b.audit.grade} (${b.audit.score}/100)` : null,
+        pillars: b.audit?.pillars || null,
+        learningObjectives: b.audit?.learningObjectives || [],
+        gaps: b.audit?.gaps || [],
+        gateErrors: b.audit?.gateErrors || [],
+        spores: (b.audit?.sporeStatuses || []).map((s) => ({
+          sporeId: s.sporeId,
+          layer: s.layer,
+          status: s.status,
+          sha256Fresh: s.fresh,
+          aiComprehension: s.comprehensionCheck?.status || null,
+        })),
+      };
+    });
     dom.xrayContent.textContent = JSON.stringify(ordered.length === 1 ? reports[0] : reports, null, 2);
   } else if (state.xrayTab === 'bridges') {
     dom.xrayContent.textContent = JSON.stringify({
@@ -1068,6 +1168,8 @@ function updateXrayPanel() {
       sizeBytes: active.totalBytes,
       rootHash: active.rootHash,
       integrityStatus: active.integrityStatus,
+      sealStatus: active.sealReport?.status || 'unsigned',
+      activeUserProfile: getActiveProfile(),
       zipEntries: active.stats,
       loadedWorkspaceCount: state.bundles.length,
       cosmos3D: cosmos.getTelemetry(),
@@ -1077,7 +1179,7 @@ function updateXrayPanel() {
     dom.xrayContent.textContent = JSON.stringify(allProv, null, 2);
   } else if (state.xrayTab === 'lan') {
     dom.xrayContent.textContent = JSON.stringify({
-      protocol: '_sporos._tcp.local (v0.2 hash-matched mDNS)',
+      protocol: '_sporos._tcp.local (v0.4 hash-matched mDNS + Local AI Hub)',
       activeHash: active.rootHash,
       recentFrames: state.lanLog,
     }, null, 2);
@@ -1085,20 +1187,164 @@ function updateXrayPanel() {
 }
 
 // ============================================================================
-// Sidecar Notes (.sporos.notes) & Whiteboard
+// User Profile Sidecar Notes (.sporos.notes v0.4) — Linked by Spore at Load Time
 // ============================================================================
-function sidecarKey(rootHash) { return `sporos.notes.${rootHash || 'default'}`; }
-function loadLocalSidecar(rootHash) {
-  try {
-    const raw = localStorage.getItem(sidecarKey(rootHash));
-    return raw ? JSON.parse(raw) : [];
-  } catch { return []; }
+function getActiveProfile() {
+  return state.profiles.find((p) => p.id === state.activeProfileId) || state.profiles[0];
 }
+
+function profileStorageKey(profileId, bundleId) {
+  return `sporos.profile.v04.${profileId}.${bundleId || 'default'}`;
+}
+
+function getDefaultSeedSporeNotes(profileId, bundleId) {
+  if (bundleId === 'sporos:everyday-geometry') {
+    if (profileId === 'student-alex') {
+      return [
+        {
+          id: 'seed-alex-1',
+          sporeId: 'corpus/solar_panel_tilt.md',
+          body: 'Shop lab reminder: test 40° vs 55° tilt on the portable PV rig during Friday carpentry/electrical lab.',
+          createdAt: '2026-12-26T18:00:00Z',
+        },
+        {
+          id: 'seed-alex-2',
+          sporeId: 'corpus/roof_framing_and_stairs.md',
+          body: 'Used the 3-4-5 tape trick on my shed base frame—saved 20 minutes vs hunting for a framing square.',
+          createdAt: '2026-12-26T18:05:00Z',
+        },
+      ];
+    }
+    if (profileId === 'instructor-rivera') {
+      return [
+        {
+          id: 'seed-rivera-1',
+          sporeId: 'corpus/solar_panel_tilt.md',
+          body: 'Instructor cue: ask students to estimate cos(60°) mentally (= 0.5) before pulling out calculators.',
+          createdAt: '2026-12-26T17:30:00Z',
+        },
+      ];
+    }
+  }
+  return [];
+}
+
+function loadProfileSidecarForBundle(profileId, bundle) {
+  if (!bundle) return { sporeNotes: [], draftSpores: [] };
+  const key = profileStorageKey(profileId, bundle.bundleId);
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        sporeNotes: Array.isArray(parsed.sporeNotes) ? parsed.sporeNotes : [],
+        draftSpores: Array.isArray(parsed.draftSpores) ? parsed.draftSpores : [],
+      };
+    }
+  } catch { /* ignore */ }
+  return {
+    sporeNotes: getDefaultSeedSporeNotes(profileId, bundle.bundleId),
+    draftSpores: [],
+  };
+}
+
+function saveProfileSidecarForBundle(profileId, bundle, data) {
+  if (!bundle) return;
+  const key = profileStorageKey(profileId, bundle.bundleId);
+  try {
+    localStorage.setItem(key, JSON.stringify({
+      schemaVersion: '0.4',
+      bundleId: bundle.bundleId,
+      targetRootHash: bundle.rootHash,
+      profile: getActiveProfile(),
+      updatedAt: new Date().toISOString(),
+      sporeNotes: data.sporeNotes || [],
+      draftSpores: data.draftSpores || [],
+    }));
+  } catch { /* ignore */ }
+}
+
+function loadActiveProfileSidecar(bundle) {
+  const data = loadProfileSidecarForBundle(state.activeProfileId, bundle);
+  state.sporeNotes = data.sporeNotes;
+  state.draftSpores = data.draftSpores;
+  updateNotesBadgeCount();
+}
+
 function saveLocalSidecar() {
   const active = getActiveBundle();
   if (!active) return;
-  try { localStorage.setItem(sidecarKey(active.rootHash), JSON.stringify(state.draftSpores)); } catch { /* ignore */ }
-  dom.notesCount.textContent = String(state.draftSpores.length);
+  saveProfileSidecarForBundle(state.activeProfileId, active, {
+    sporeNotes: state.sporeNotes,
+    draftSpores: state.draftSpores,
+  });
+  updateNotesBadgeCount();
+}
+
+function updateNotesBadgeCount() {
+  dom.notesCount.textContent = String(state.sporeNotes.length + state.draftSpores.length);
+}
+
+function getSporeNotesFor(bundle, sporeId) {
+  if (!bundle) return [];
+  const data = bundle.bundleId === state.activeBundleId
+    ? { sporeNotes: state.sporeNotes }
+    : loadProfileSidecarForBundle(state.activeProfileId, bundle);
+  return data.sporeNotes.filter((n) => n.sporeId === sporeId);
+}
+
+function renderSporeProfileNotes(bundle, sporeId) {
+  const profile = getActiveProfile();
+  dom.drawerProfileNotes.classList.remove('hidden');
+  dom.pnHeading.textContent = `${profile.name} — Notes on This Spore`;
+  dom.pnList.innerHTML = '';
+
+  const notes = getSporeNotesFor(bundle, sporeId);
+  if (notes.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'pn-empty';
+    empty.textContent = `No personal notes from ${profile.name} on this spore yet.`;
+    dom.pnList.appendChild(empty);
+  } else {
+    for (const note of notes) {
+      const row = document.createElement('div');
+      row.className = 'pn-item';
+      const txt = document.createElement('span');
+      txt.textContent = note.body;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'pn-item-del';
+      del.title = 'Remove personal note';
+      del.textContent = '✕';
+      del.addEventListener('click', () => {
+        const current = loadProfileSidecarForBundle(state.activeProfileId, bundle);
+        current.sporeNotes = current.sporeNotes.filter((n) => n.id !== note.id);
+        saveProfileSidecarForBundle(state.activeProfileId, bundle, current);
+        if (bundle.bundleId === state.activeBundleId) {
+          state.sporeNotes = current.sporeNotes;
+          updateNotesBadgeCount();
+        }
+        renderSporeProfileNotes(bundle, sporeId);
+      });
+      row.appendChild(txt);
+      row.appendChild(del);
+      dom.pnList.appendChild(row);
+    }
+  }
+  dom.pnInput.value = '';
+  dom.pnInput.dataset.bundleId = bundle.bundleId;
+  dom.pnInput.dataset.sporeId = sporeId;
+}
+
+function renderProfileSelect() {
+  dom.profileSelect.innerHTML = '';
+  for (const p of state.profiles) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.name;
+    if (p.id === state.activeProfileId) opt.selected = true;
+    dom.profileSelect.appendChild(opt);
+  }
 }
 
 function openWhiteboardAt(worldX, worldY) {
@@ -1157,25 +1403,29 @@ dom.wbSave.addEventListener('click', () => {
   });
   saveLocalSidecar();
   closeWhiteboard();
-  showToast(`Crystallized "${title}" into local .sporos.notes sidecar`);
+  showToast(`Saved "${title}" into ${getActiveProfile().name}'s local profile`);
 });
 
 dom.btnExportNotes.addEventListener('click', () => {
   const active = getActiveBundle();
   if (!active) return;
+  const profile = getActiveProfile();
   const payload = {
-    schemaVersion: '0.1',
+    schemaVersion: '0.4',
+    bundleId: active.bundleId,
     targetRootHash: active.rootHash,
+    profile,
     updatedAt: new Date().toISOString(),
+    sporeNotes: state.sporeNotes,
     draftSpores: state.draftSpores,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${active.filename}.notes`;
+  a.download = `${active.filename}.${profile.id}.notes`;
   a.click();
   URL.revokeObjectURL(a.href);
-  showToast(`Exported ${state.draftSpores.length} Draft Spore(s) to ${active.filename}.notes`);
+  showToast(`Exported ${state.sporeNotes.length} spore note(s) & ${state.draftSpores.length} whiteboard note(s) for ${profile.name}`);
 });
 
 // ============================================================================
@@ -1890,14 +2140,141 @@ window.addEventListener('drop', async (e) => {
   showToast(`Added ${files.length} .sporos bundle(s) into workspace`);
 });
 
-// Boot: preload bundled genesis.sporos while displaying Title Screen countdown
-fetchAndAddBundled('genesis.sporos', { replace: true, switchView: 'spill' })
-  .then(() => {
+// ============================================================================
+// v0.4 Event Wiring: Broken-Seal Quarantine, Passkeys, Profile Switcher & Notes
+// ============================================================================
+function addPersonalNoteToOpenSpore() {
+  const text = dom.pnInput.value.trim();
+  const bundleId = dom.pnInput.dataset.bundleId;
+  const sporeId = dom.pnInput.dataset.sporeId;
+  if (!text || !bundleId || !sporeId) return;
+  const bundle = getBundleById(bundleId);
+  if (!bundle) return;
+
+  const current = loadProfileSidecarForBundle(state.activeProfileId, bundle);
+  current.sporeNotes.push({
+    id: `note-${Date.now()}`,
+    sporeId,
+    body: text,
+    createdAt: new Date().toISOString(),
+  });
+  saveProfileSidecarForBundle(state.activeProfileId, bundle, current);
+  if (bundle.bundleId === state.activeBundleId) {
+    state.sporeNotes = current.sporeNotes;
+    updateNotesBadgeCount();
+  }
+  renderSporeProfileNotes(bundle, sporeId);
+  showToast(`Saved note to ${getActiveProfile().name}'s profile (immutable .sporos untouched)`);
+}
+
+dom.pnAddBtn.addEventListener('click', addPersonalNoteToOpenSpore);
+dom.pnInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    addPersonalNoteToOpenSpore();
+  }
+});
+
+dom.profileSelect.addEventListener('change', () => {
+  state.activeProfileId = dom.profileSelect.value;
+  const active = getActiveBundle();
+  if (active) {
+    loadActiveProfileSidecar(active);
+    if (state.selectedKey) {
+      const [bId, sId] = state.selectedKey.split('::');
+      const b = getBundleById(bId);
+      const ent = b?.spores.find((s) => s['@id'] === sId);
+      if (b && ent) openDrawerForSpore(b, ent);
+    }
+    updateXrayPanel();
+    showToast(`Switched Viewport profile to ${getActiveProfile().name} — personal notes loaded`);
+  }
+});
+
+async function runTamperDemo() {
+  const active = getActiveBundle();
+  if (!active) return;
+  stopAttractMode();
+  dismissTitleScreen();
+  const { buffer, alteredSpore } = await buildTamperedDemoBuffer(active);
+  showToast(`Simulating unauthorized edit to ${alteredSpore}…`);
+  await addSporosBuffer(buffer, `TAMPERED-${active.filename}`, { replace: false, keepCamera: true });
+}
+
+dom.btnDemoTamper.addEventListener('click', runTamperDemo);
+dom.btnXrayTamper.addEventListener('click', runTamperDemo);
+
+dom.bsDiscard.addEventListener('click', () => {
+  state.pendingQuarantine = null;
+  dom.brokenSealModal.classList.add('hidden');
+  showToast('Discarded broken .sporos file — clean workspace preserved.');
+});
+
+dom.bsInspect.addEventListener('click', () => {
+  const pending = state.pendingQuarantine;
+  state.pendingQuarantine = null;
+  dom.brokenSealModal.classList.add('hidden');
+  if (!pending) return;
+  mountVerifiedOrQuarantinedBundle(pending.bundle, pending);
+  state.xrayTab = 'audit';
+  dom.xrayTabs.forEach((t) => t.classList.toggle('active', t.dataset.xrayTab === 'audit'));
+  setXray(true);
+});
+
+dom.btnQuarantineDiscard.addEventListener('click', () => {
+  const broken = state.bundles.filter((b) => b.sealBroken);
+  for (const b of broken) {
+    state.bundles = state.bundles.filter((x) => x !== b);
+  }
+  if (state.bundles.length === 0) {
+    fetchAndAddBundled('everyday-geometry.sporos', { replace: true, switchView: 'cards' });
+  } else {
+    state.activeBundleId = state.bundles[0].bundleId;
+    rebuildWorkspace();
+  }
+  showToast('Quarantined broken bundle discarded.');
+});
+
+dom.btnPasskeySeal.addEventListener('click', async () => {
+  const active = getActiveBundle();
+  if (!active || !active.rootHash) return;
+  if (!isWebAuthnSupported()) {
+    showToast('WebAuthn Passkeys require HTTPS or localhost with a platform authenticator.');
+    return;
+  }
+  try {
+    const profile = getActiveProfile();
+    const sigRecord = await sealRootHashWithPasskey(active.rootHash, { signerName: profile.name });
+    state.passkeyCoSeals.set(active.rootHash, sigRecord);
+    updateXrayPanel();
+    showToast(`Passwordless Passkey seal verified for ${profile.name} (WebAuthn ES256 over rootHash)!`);
+  } catch (err) {
+    showToast(`Passkey seal: ${err.message}`);
+  }
+});
+
+// Boot: load pinned school/district trusted PQC keys, populate profiles, and preload genesis.sporos
+renderProfileSelect();
+
+async function bootViewport() {
+  try {
+    const res = await fetch('trusted-keys.json');
+    if (res.ok) {
+      const reg = await res.json();
+      state.trustedKeys = Array.isArray(reg.keys) ? reg.keys : [];
+      state.trustedInstitution = reg.institution || 'Pinned Institution Registry';
+    }
+  } catch { /* optional offline registry */ }
+
+  try {
+    await fetchAndAddBundled('genesis.sporos', { replace: true, switchView: 'spill' });
     state.titleVisible = true;
     state.titleIdleStart = performance.now();
     dom.titleOverlay.classList.remove('hidden');
-  })
-  .catch((err) => {
+  } catch (err) {
     console.warn('Could not auto-fetch genesis.sporos:', err);
     dom.countdownLabel.textContent = 'Drop any .sporos file(s) to begin';
-  });
+  }
+}
+
+bootViewport();

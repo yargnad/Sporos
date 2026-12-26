@@ -1,10 +1,20 @@
 /**
- * Zero-dependency browser ZIP parser & SHA-256 verifier for .sporos containers.
+ * Zero-dependency browser ZIP parser, SHA-256 verifier, and Post-Quantum
+ * (NIST FIPS 205 SLH-DSA) + WebAuthn Passkey seal verifier for .sporos containers.
  * Supports STORE (0) and DEFLATE (8) via native DecompressionStream('deflate-raw').
  * License: AGPL-3.0
  */
 
+import {
+  SLH_DSA_ALG,
+  slhDsaVerify,
+  base64ToBytes,
+  keyFingerprint,
+} from './pqc-slh-dsa.js';
+import { verifyWebAuthnSignature } from './passkey.js';
+
 const textDecoder = new TextDecoder('utf-8');
+const textEncoder = new TextEncoder();
 
 async function inflateRaw(bytes) {
   const ds = new DecompressionStream('deflate-raw');
@@ -21,9 +31,11 @@ export async function sha256Hex(bytes) {
 }
 
 /**
- * Parses a .sporos ZIP ArrayBuffer into a Map of entries and verifies checksums.sha256.
+ * Parses a .sporos ZIP ArrayBuffer into a Map of entries, verifies checksums.sha256,
+ * verifies v0.4 Post-Quantum / Passkey seal.json against pinned trustedKeys, and
+ * computes pedagogical stewardship freshness.
  */
-export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') {
+export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos', { trustedKeys = [] } = {}) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(arrayBuffer);
 
@@ -112,6 +124,7 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
   const leads = getJson('leads.json');
   const searchIndex = getJson('search.json');
   const signature = getJson('signature.ed25519');
+  const seal = getJson('seal.json');
   const stewardship = getJson('stewardship.json');
 
   // Verify SHA-256 integrity manifest & compute canonical rootHash
@@ -137,26 +150,33 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
       listed.add(relPath);
       const entry = entries.get(relPath);
       if (!entry) {
-        integrityErrors.push(`Missing file: ${relPath}`);
+        integrityErrors.push(`Missing file listed in checksums.sha256: "${relPath}"`);
         ok = false;
         continue;
       }
       const actual = await sha256Hex(entry.data);
       if (actual !== expected) {
-        integrityErrors.push(`Digest mismatch on ${relPath}`);
+        integrityErrors.push(`SHA-256 digest mismatch on "${relPath}" (expected ${expected.slice(0, 12)}…, got ${actual.slice(0, 12)}…)`);
         ok = false;
       }
     }
 
     for (const name of entries.keys()) {
-      if (name === 'checksums.sha256' || name === 'signature.ed25519') continue;
+      if (name === 'checksums.sha256' || name === 'signature.ed25519' || name === 'seal.json') continue;
       if (!listed.has(name)) {
-        integrityErrors.push(`Unlisted file: ${name}`);
+        integrityErrors.push(`Unlisted injected file found inside archive: "${name}"`);
         ok = false;
       }
     }
 
-    integrityStatus = ok ? (signature ? 'verified-sealed' : 'verified') : 'tampered';
+    integrityStatus = ok ? ((seal || signature) ? 'verified-sealed' : 'verified') : 'tampered';
+  }
+
+  // Verify v0.4 Hybrid Post-Quantum / Passkey Seal (seal.json)
+  const sealReport = await verifySealClient(seal, checksumEntry?.data || null, rootHash, trustedKeys);
+  if (sealReport.status === 'broken-seal') {
+    integrityStatus = 'tampered';
+    integrityErrors.push(...sealReport.errors);
   }
 
   // Load baked 16-bit /theme/ assets if present
@@ -197,10 +217,21 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
   // Client-side pedagogical stewardship verification & 5-pillar completeness audit
   const audit = await evaluateStewardshipClient(manifest, entries, spores, stewardship);
 
+  const sealBroken =
+    integrityStatus === 'tampered' ||
+    sealReport.status === 'broken-seal' ||
+    sealReport.status === 'untrusted-key';
+
+  const sealFailureReasons = [
+    ...integrityErrors,
+    ...(sealReport.status === 'untrusted-key' ? sealReport.errors : []),
+  ];
+
   return {
     filename,
     bundleId,
     linkedBundles,
+    rawBytes: bytes,
     totalBytes: bytes.length,
     entries,
     getText,
@@ -212,6 +243,10 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
     leads,
     searchIndex,
     signature,
+    seal,
+    sealReport,
+    sealBroken,
+    sealFailureReasons,
     stewardship,
     audit,
     theme,
@@ -226,6 +261,224 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
       deflateCount,
     },
   };
+}
+
+async function verifySealClient(sealDoc, checksumsBytes, rootHash, trustedKeys = []) {
+  if (!sealDoc) {
+    return { status: 'unsigned', quantumSafe: false, pinned: false, signatures: [], errors: [], verifyMs: 0 };
+  }
+  const t0 = performance.now();
+  const errors = [];
+  const trustedMap = new Map();
+  for (const k of trustedKeys || []) {
+    if (k && k.keyId) trustedMap.set(k.keyId, k);
+  }
+
+  if (!checksumsBytes) {
+    errors.push('SEAL BROKEN: seal.json present but checksums.sha256 is missing.');
+    return { status: 'broken-seal', quantumSafe: false, pinned: false, signatures: [], errors, verifyMs: 0 };
+  }
+  if (sealDoc.rootHash !== rootHash) {
+    errors.push(`SEAL BROKEN: seal.json rootHash (${sealDoc.rootHash?.slice(0, 19)}…) does not match checksums.sha256 (${rootHash?.slice(0, 19)}…).`);
+    return { status: 'broken-seal', quantumSafe: false, pinned: false, signatures: [], errors, verifyMs: 0 };
+  }
+  if (!Array.isArray(sealDoc.signatures) || sealDoc.signatures.length === 0) {
+    errors.push('SEAL BROKEN: seal.json contains no signatures.');
+    return { status: 'broken-seal', quantumSafe: false, pinned: false, signatures: [], errors, verifyMs: 0 };
+  }
+
+  let allValid = true;
+  let hasValidPqc = false;
+  let hasTrustedPqc = false;
+  let hasTrustedAny = false;
+  const signatures = [];
+
+  for (const sig of sealDoc.signatures) {
+    let verified = false;
+    let pinned = false;
+    let reason = null;
+
+    try {
+      if (sig.algorithm === SLH_DSA_ALG) {
+        const pk = base64ToBytes(sig.publicKeyBase64 || '');
+        const derivedId = keyFingerprint(pk);
+        if (sig.keyId && sig.keyId !== derivedId) {
+          reason = 'SLH-DSA keyId does not match public key fingerprint.';
+        } else {
+          const sigBytes = base64ToBytes(sig.signatureBase64 || '');
+          verified = slhDsaVerify(checksumsBytes, sigBytes, pk);
+          if (!verified) {
+            reason = 'NIST FIPS 205 SLH-DSA-SHA2-128f Post-Quantum signature verification FAILED.';
+          } else {
+            hasValidPqc = true;
+            const tKey = trustedMap.get(derivedId);
+            if (tKey && tKey.publicKeyBase64 === sig.publicKeyBase64) {
+              pinned = true;
+              hasTrustedPqc = true;
+              hasTrustedAny = true;
+            }
+          }
+        }
+      } else if (sig.algorithm === 'webauthn-es256') {
+        const res = await verifyWebAuthnSignature(sig, rootHash);
+        verified = res.verified;
+        reason = res.reason;
+        if (verified && trustedMap.has(sig.keyId)) {
+          pinned = true;
+          hasTrustedAny = true;
+        }
+      } else {
+        reason = `Unsupported client seal algorithm: ${sig.algorithm}`;
+      }
+    } catch (err) {
+      verified = false;
+      reason = `${sig.algorithm} verify error: ${err.message}`;
+    }
+
+    if (!verified) {
+      allValid = false;
+      errors.push(`SEAL BROKEN (${sig.algorithm}): ${reason || 'verification failed'}`);
+    }
+
+    signatures.push({
+      algorithm: sig.algorithm,
+      quantumSafe: Boolean(sig.quantumSafe || sig.algorithm === SLH_DSA_ALG),
+      keyId: sig.keyId,
+      signer: sig.signer,
+      role: sig.role || 'steward',
+      verified,
+      pinned,
+      reason,
+      signedAt: sig.signedAt || null,
+    });
+  }
+
+  const verifyMs = Number((performance.now() - t0).toFixed(1));
+  if (!allValid) {
+    return { status: 'broken-seal', quantumSafe: false, pinned: false, signatures, errors, verifyMs };
+  }
+  if (trustedMap.size > 0 && sealDoc.policy?.requirePinnedKey && !hasTrustedAny) {
+    errors.push('UNTRUSTED SEAL: Bundle was re-signed with an unknown key NOT pinned in this school\'s trusted-keys.json.');
+    return { status: 'untrusted-key', quantumSafe: hasValidPqc, pinned: false, signatures, errors, verifyMs };
+  }
+  if (hasTrustedPqc) {
+    return { status: 'verified-pqc-trusted', quantumSafe: true, pinned: true, signatures, errors, verifyMs };
+  }
+  if (hasValidPqc) {
+    return { status: 'verified-pqc-self-contained', quantumSafe: true, pinned: false, signatures, errors, verifyMs };
+  }
+  return {
+    status: hasTrustedAny ? 'verified-classical-trusted' : 'verified-classical-self-contained',
+    quantumSafe: false,
+    pinned: hasTrustedAny,
+    signatures,
+    errors,
+    verifyMs,
+  };
+}
+
+// Minimal CRC-32 & STORE ZIP writer strictly for the live "Test Broken Seal" IT Director pitch demo
+const DEMO_CRC_TABLE = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i;
+  for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+  DEMO_CRC_TABLE[i] = c >>> 0;
+}
+function demoCrc32(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = DEMO_CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * Builds a realistic tampered copy of an open bundle in memory (simulating an
+ * unauthorized edit to a spore + forged checksums while the original Post-Quantum
+ * seal.json catches the forgery!) for live demos to school IT directors.
+ */
+export async function buildTamperedDemoBuffer(bundle) {
+  const targetSpore = bundle.spores.find((s) => s['@id'].startsWith('corpus/')) || bundle.spores[0];
+  const targetId = targetSpore ? targetSpore['@id'] : 'PRIME.md';
+  const origText = bundle.getText(targetId) || '';
+  const alteredData = textEncoder.encode(
+    origText + '\n\n<!-- UNAUTHORIZED EDIT: Grade/Answer altered by WarGames dial-in! -->\n'
+  );
+
+  // Clone entries, alter target spore, and also simulate attacker trying to recompute checksums.sha256
+  // without possessing the School Hub's Post-Quantum SLH-DSA private key!
+  const entryList = [];
+  const hashLines = [];
+  const names = [...bundle.entries.keys()].sort();
+  for (const name of names) {
+    if (name === 'checksums.sha256' || name === 'seal.json' || name === 'signature.ed25519') continue;
+    const data = name === targetId ? alteredData : bundle.entries.get(name).data;
+    entryList.push({ name, data });
+    hashLines.push(`${await sha256Hex(data)}  ${name}`);
+  }
+
+  // If bundle has a PQC seal, let the attacker even try forging checksums.sha256 so the PQC seal catches them!
+  // If unsigned, leave original checksums.sha256 so the SHA-256 integrity manifest catches them!
+  if (bundle.seal) {
+    entryList.push({ name: 'checksums.sha256', data: textEncoder.encode(hashLines.join('\n') + '\n') });
+    entryList.push({ name: 'seal.json', data: bundle.entries.get('seal.json').data });
+  } else {
+    entryList.push({ name: 'checksums.sha256', data: bundle.entries.get('checksums.sha256').data });
+  }
+
+  // Assemble valid STORE ZIP in memory
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const item of entryList) {
+    const nameBytes = textEncoder.encode(item.name);
+    const crc = demoCrc32(item.data);
+    const len = item.data.length;
+
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const ldv = new DataView(lh.buffer);
+    ldv.setUint32(0, 0x04034b50, true);
+    ldv.setUint16(4, 20, true);
+    ldv.setUint16(8, 0, true); // STORE
+    ldv.setUint32(14, crc, true);
+    ldv.setUint32(18, len, true);
+    ldv.setUint32(22, len, true);
+    ldv.setUint16(26, nameBytes.length, true);
+    lh.set(nameBytes, 30);
+
+    const ch = new Uint8Array(46 + nameBytes.length);
+    const cdv = new DataView(ch.buffer);
+    cdv.setUint32(0, 0x02014b50, true);
+    cdv.setUint16(4, 20, true);
+    cdv.setUint16(6, 20, true);
+    cdv.setUint16(10, 0, true); // STORE
+    cdv.setUint32(16, crc, true);
+    cdv.setUint32(20, len, true);
+    cdv.setUint32(24, len, true);
+    cdv.setUint16(28, nameBytes.length, true);
+    cdv.setUint32(42, offset, true);
+    ch.set(nameBytes, 46);
+
+    localParts.push(lh, item.data);
+    centralParts.push(ch);
+    offset += lh.length + len;
+  }
+
+  let cdSize = 0;
+  for (const c of centralParts) cdSize += c.length;
+  const eocd = new Uint8Array(22);
+  const edv = new DataView(eocd.buffer);
+  edv.setUint32(0, 0x06054b50, true);
+  edv.setUint16(8, entryList.length, true);
+  edv.setUint16(10, entryList.length, true);
+  edv.setUint32(12, cdSize, true);
+  edv.setUint32(16, offset, true);
+
+  const totalSize = offset + cdSize + 22;
+  const out = new Uint8Array(totalSize);
+  let p = 0;
+  for (const part of localParts) { out.set(part, p); p += part.length; }
+  for (const part of centralParts) { out.set(part, p); p += part.length; }
+  out.set(eocd, p);
+  return { buffer: out.buffer, alteredSpore: targetId };
 }
 
 /**
