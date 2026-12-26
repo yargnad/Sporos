@@ -55,8 +55,9 @@
     <div class="topbar-group topbar-center">
       <div class="segmented" role="group" aria-label="View Mode">
         <button id="btn-view-spill" class="btn active" type="button">Spill</button>
-        <button id="btn-view-relations" class="btn" type="button">Relations</button>
+        <button id="btn-view-cards" class="btn" type="button">Cards</button>
         <button id="btn-view-overworld" class="btn" type="button">Overworld</button>
+        <button id="btn-view-relations" class="btn" type="button" title="SQL-style Data Dictionary &amp; Schema Map">Schema</button>
       </div>
 
       <div class="trail-stepper" aria-label="Guided Trail">
@@ -65,7 +66,7 @@
         <button id="btn-trail-next" class="btn btn-ghost" type="button" title="Next Guided Trail stop">▶</button>
       </div>
 
-      <button id="btn-respill" class="btn btn-ghost" type="button" title="Re-eject spores or reset layout">Re-Spill</button>
+      <button id="btn-respill" class="btn btn-ghost" type="button" title="Re-eject spores or reset layout">Reset</button>
       <button id="btn-xray" class="btn" type="button" title="Toggle Glass-Box X-Ray Mode (Shortcut: X)">X-Ray</button>
     </div>
 
@@ -82,8 +83,22 @@
   <!-- Multi-Bundle Workspace Dock (Below Topbar Left) -->
   <nav id="workspace-dock" class="workspace-dock" aria-label="Loaded .sporos Bundles">
     <div id="bundle-chips" class="bundle-chips"></div>
-    <button id="btn-load-geo-pair" class="dock-action" type="button" title="Open Geometry Foundations + Everyday Geometry side-by-side">+ Geometry ↔ Everyday Life</button>
+    <button id="btn-glide-portal" class="dock-portal hidden" type="button" title="Pan camera over to the linked syllabus portal to lazy-load it">→ Pan to Linked Portal</button>
+    <button id="btn-load-geo-pair" class="dock-action" type="button" title="Open Everyday Geometry syllabus (with embedded lazy-loading Geometry Foundations)">+ Everyday Geometry Syllabus</button>
   </nav>
+
+  <!-- Atomized Intermediary Hover Preview Card (Icon -> Hover Card -> Click Flyout) -->
+  <div id="hover-card" class="hover-card hidden" role="tooltip">
+    <div class="hover-card-top">
+      <span id="hc-badge" class="hc-badge"></span>
+      <span id="hc-power" class="hc-power"></span>
+    </div>
+    <div id="hc-title" class="hc-title"></div>
+    <p id="hc-summary" class="hc-summary"></p>
+    <div id="hc-attrs" class="hc-attrs"></div>
+    <div id="hc-transmute" class="hc-transmute hidden"></div>
+    <div class="hc-footer">Click to open full brief →</div>
+  </div>
 
   <!-- Right Spore Reading Drawer -->
   <aside id="reader-drawer" class="reader-drawer hidden" aria-label="Spore Reader Panel">

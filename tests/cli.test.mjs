@@ -211,6 +211,14 @@ test('supports embedded child .sporos under links/ stored uncompressed (STORE) a
     assert.equal(val.valid, true);
     assert.equal(val.entries.get('links/geometry-foundations.sporos').method, 0, 'nested .sporos MUST be STORE (method 0)');
 
+    // Also test packBundle --embed helper directly from clean source
+    const embeddedOut = path.join(tmp, 'embedded-via-flag.sporos');
+    packBundle(EVERYDAY_DIR, embeddedOut, { strict: true, embedPaths: [geo] });
+    const valFlag = validateBundle(embeddedOut, { strict: true });
+    assert.equal(valFlag.valid, true);
+    assert.equal(valFlag.entries.get('links/geometry-foundations.sporos').method, 0);
+    assert.ok(resolveGraph([embeddedOut]).bridges.every((b) => b.status === 'embedded-available'));
+
     // Solo graph resolution detects embedded child availability
     const soloGraph = resolveGraph([parentOut]);
     assert.ok(soloGraph.bridges.every((b) => b.status === 'embedded-available'));

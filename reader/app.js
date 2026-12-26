@@ -1,10 +1,11 @@
 /**
- * Sporos Reader MVP (v0.2) — Multi-Bundle Relational Controller
+ * Sporos Reader MVP (v0.2.5) — Syllabus-Capsulized Multi-Bundle & Atomized UI Controller
  * Features:
- *   - Additive multi-bundle workspace (open 2+ .sporos files simultaneously + embedded links/*.sporos)
- *   - Spore Spill multi-constellation 2D physics with live mycelial cross-bundle bridges
- *   - SSMS-style Relations (Data Dictionary & Relationship Map) with PK/FK rows & Transmutation callouts
- *   - 16-Bit Overworld Wang auto-tiler, Arcade Attract Mode, Glass-Box X-Ray, Offline Search, Copy PRIME, Whiteboard Sidecars
+ *   - 4 Visual Modes: Spore Spill | Collectible Cards (Pokémon/MTG) | 16-Bit Overworld | SQL Schema
+ *   - Atomized Progressive Disclosure: Icon/Card -> Floating Intermediary Hover Card -> Right Flyout Drawer
+ *   - Viewport-Triggered Lazy Loading: Linked .sporos portals stay unloaded until panned into view (or clicked),
+ *     then mount seamlessly from embedded links/*.sporos (STORE) or companion files and draw live bridges!
+ *   - Arcade Attract Mode, Glass-Box X-Ray, Offline Search, Copy PRIME, Whiteboard Sidecars (.sporos.notes)
  * License: AGPL-3.0
  */
 
@@ -12,7 +13,8 @@ import { loadSporosBuffer, querySearchIndex } from './zip-reader.js';
 import { renderMarkdown } from './markdown.js';
 import { SporePhysics } from './physics.js';
 import { OverworldRenderer } from './overworld.js';
-import { RelationsDiagram, sporeKey } from './relations.js';
+import { RelationsDiagram, resolveWorkspaceBridges, sporeKey } from './relations.js';
+import { CardsView } from './cards.js';
 
 const canvas = document.getElementById('tabletop-canvas');
 const ctx = canvas.getContext('2d');
@@ -28,8 +30,9 @@ const dom = {
   bundleTitle: document.getElementById('bundle-title'),
   verifyBadge: document.getElementById('verify-badge'),
   btnViewSpill: document.getElementById('btn-view-spill'),
-  btnViewRelations: document.getElementById('btn-view-relations'),
+  btnViewCards: document.getElementById('btn-view-cards'),
   btnViewOverworld: document.getElementById('btn-view-overworld'),
+  btnViewRelations: document.getElementById('btn-view-relations'),
   btnTrailPrev: document.getElementById('btn-trail-prev'),
   btnTrailNext: document.getElementById('btn-trail-next'),
   trailLabel: document.getElementById('trail-label'),
@@ -42,7 +45,15 @@ const dom = {
   notesCount: document.getElementById('notes-count'),
   workspaceDock: document.getElementById('workspace-dock'),
   bundleChips: document.getElementById('bundle-chips'),
+  btnGlidePortal: document.getElementById('btn-glide-portal'),
   btnLoadGeoPair: document.getElementById('btn-load-geo-pair'),
+  hoverCard: document.getElementById('hover-card'),
+  hcBadge: document.getElementById('hc-badge'),
+  hcPower: document.getElementById('hc-power'),
+  hcTitle: document.getElementById('hc-title'),
+  hcSummary: document.getElementById('hc-summary'),
+  hcAttrs: document.getElementById('hc-attrs'),
+  hcTransmute: document.getElementById('hc-transmute'),
   readerDrawer: document.getElementById('reader-drawer'),
   drawerMeta: document.getElementById('drawer-meta'),
   drawerTitle: document.getElementById('drawer-title'),
@@ -72,21 +83,26 @@ const dom = {
 const physics = new SporePhysics();
 const overworld = new OverworldRenderer();
 const relations = new RelationsDiagram();
+const cardsView = new CardsView();
 
 const BUNDLE_COLORS = ['#e5a246', '#5da88c', '#d9774a', '#6ba3be', '#c78d6b'];
 
 const state = {
-  bundles: [],          // All open .sporos bundles in workspace
-  activeBundleId: null, // Primary bundle for Overworld, Trail, Copy PRIME
-  view: 'spill',        // 'spill' | 'relations' | 'overworld'
+  bundles: [],
+  activeBundleId: null,
+  resolved: { bridges: [], referencedKeys: new Set(), foreignKeys: new Set(), unloadedPortals: [] },
+  spillPortals: [],      // Horizon portals in Spore Spill mode
+  portalCharge: new Map(), // bundleId -> 0..1 viewport lazy-load charge
+  loadingPortals: new Set(),
+  view: 'spill',         // 'spill' | 'cards' | 'overworld' | 'relations'
   xray: false,
   xrayTab: 'node',
-  selectedKey: null,    // "bundleId::sporeId"
+  selectedKey: null,
   hoveredKey: null,
   selectedBridgeId: null,
   hoveredBridgeId: null,
-  highlightTether: null, // { from, to } (Attract Mode)
-  trailNodes: [],        // [{ bundleId, entity }]
+  highlightTether: null,
+  trailNodes: [],
   trailIndex: -1,
   draftSpores: [],
   lanLog: [],
@@ -97,7 +113,7 @@ const state = {
   attractActive: false,
   attractStart: 0,
   attractFiredSteps: new Set(),
-  // Interaction
+  // Pointer state
   draggingNode: null,
   draggingCard: null,
   cardDragOffset: { x: 0, y: 0 },
@@ -105,6 +121,7 @@ const state = {
   pointerMoved: false,
   pointerDownPos: { x: 0, y: 0 },
   lastPointerPos: { x: 0, y: 0 },
+  pointerScreenPos: { x: 0, y: 0 },
   pendingWbWorld: { x: 0, y: 0 },
   wbPaths: [],
   wbDrawing: false,
@@ -140,12 +157,19 @@ function screenToWorld(sx, sy) {
   };
 }
 
+function worldToScreen(wx, wy) {
+  return {
+    x: wx * state.camera.zoom + width / 2 + state.camera.x,
+    y: wy * state.camera.zoom + height / 2 + state.camera.y,
+  };
+}
+
 let toastTimer = null;
 function showToast(msg) {
   dom.toast.textContent = msg;
   dom.toast.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => dom.toast.classList.add('hidden'), 3000);
+  toastTimer = setTimeout(() => dom.toast.classList.add('hidden'), 3200);
 }
 
 function logLanPacket(type, payload) {
@@ -155,23 +179,21 @@ function logLanPacket(type, payload) {
 }
 
 // ============================================================================
-// Multi-Bundle Workspace Management
+// Multi-Bundle Workspace & Syllabus Lazy-Loading
 // ============================================================================
-async function addSporosBuffer(buf, filename, { replace = false, switchView = null, startAttract = false } = {}) {
+async function addSporosBuffer(buf, filename, { replace = false, switchView = null, startAttract = false, keepCamera = false } = {}) {
   try {
     const bundle = await loadSporosBuffer(buf, filename);
     if (replace) {
       state.bundles = [bundle];
+      state.portalCharge.clear();
     } else {
       const idx = state.bundles.findIndex((b) => b.bundleId === bundle.bundleId);
-      if (idx >= 0) {
-        state.bundles[idx] = bundle;
-      } else {
-        state.bundles.push(bundle);
-      }
+      if (idx >= 0) state.bundles[idx] = bundle;
+      else state.bundles.push(bundle);
     }
     state.activeBundleId = bundle.bundleId;
-    rebuildWorkspace({ switchView, startAttract });
+    rebuildWorkspace({ switchView, startAttract, keepCamera });
     return bundle;
   } catch (err) {
     console.error(err);
@@ -186,32 +208,36 @@ function removeBundleFromWorkspace(bundleId) {
     return;
   }
   state.bundles = state.bundles.filter((b) => b.bundleId !== bundleId);
-  if (state.activeBundleId === bundleId) {
-    state.activeBundleId = state.bundles[0].bundleId;
-  }
-  if (state.selectedKey?.startsWith(`${bundleId}::`)) {
-    closeDrawer();
-  }
+  if (state.activeBundleId === bundleId) state.activeBundleId = state.bundles[0].bundleId;
+  if (state.selectedKey?.startsWith(`${bundleId}::`)) closeDrawer();
+  state.portalCharge.delete(bundleId);
   rebuildWorkspace();
 }
 
-function rebuildWorkspace({ switchView = null, startAttract = false } = {}) {
+function rebuildWorkspace({ switchView = null, startAttract = false, keepCamera = false } = {}) {
   const active = getActiveBundle();
   if (!active) return;
 
+  state.resolved = resolveWorkspaceBridges(state.bundles);
   physics.loadWorkspace(state.bundles);
   relations.build(state.bundles);
-  if (active.theme) {
-    overworld.build(active);
-  } else {
-    const themed = state.bundles.find((b) => b.theme);
-    if (themed) overworld.build(themed);
-  }
+  cardsView.buildWorkspace(state.bundles, state.resolved);
+  overworld.buildWorkspace(state.bundles, state.resolved);
+
+  // Place Horizon Portals in Spore Spill off to the right edge so panning right auto-loads them
+  state.spillPortals = state.resolved.unloadedPortals.map((portal, idx) => ({
+    portal,
+    bundleId: portal.bundleId,
+    name: portal.name || portal.bundleId,
+    summary: portal.summary || 'Pan into view or click to unlock linked syllabus.',
+    x: 680,
+    y: (idx - (state.resolved.unloadedPortals.length - 1) / 2) * 180,
+    radius: 50,
+  }));
 
   state.draftSpores = loadLocalSidecar(active.rootHash);
   dom.notesCount.textContent = String(state.draftSpores.length);
 
-  // Build Guided Trail for active bundle
   state.trailNodes = active.spores
     .filter((s) => Number.isInteger(s['sporos:trailOrder']))
     .sort((a, b) => a['sporos:trailOrder'] - b['sporos:trailOrder'])
@@ -239,18 +265,17 @@ function rebuildWorkspace({ switchView = null, startAttract = false } = {}) {
 
   renderWorkspaceDock();
 
-  const desiredView = switchView || (state.bundles.length > 1 && state.view === 'overworld' ? 'relations' : state.view);
-  setView(desiredView, { silent: true });
+  const desiredView = switchView || state.view;
+  setView(desiredView, { silent: true, keepCamera });
 
   logLanPacket('client.hello', {
     bundles: state.bundles.map((b) => b.bundleId),
-    bridges: relations.bridges.length,
+    bridges: state.resolved.bridges.length,
+    unloadedPortals: state.resolved.unloadedPortals.length,
     view: state.view,
   });
 
-  if (startAttract && active.attract) {
-    beginAttractMode();
-  }
+  if (startAttract && active.attract) beginAttractMode();
   updateXrayPanel();
   updateTransmutationBar();
 }
@@ -263,7 +288,6 @@ function renderWorkspaceDock() {
     const dot = document.createElement('span');
     dot.className = 'bundle-chip-dot';
     dot.style.background = BUNDLE_COLORS[idx % BUNDLE_COLORS.length];
-
     const lbl = document.createElement('span');
     lbl.textContent = `${b.rootEntity.name || b.filename} (${b.spores.length})`;
     chip.appendChild(dot);
@@ -272,7 +296,6 @@ function renderWorkspaceDock() {
     chip.addEventListener('click', () => {
       stopAttractMode();
       state.activeBundleId = b.bundleId;
-      if (b.theme) overworld.build(b);
       state.trailNodes = b.spores
         .filter((s) => Number.isInteger(s['sporos:trailOrder']))
         .sort((a, c) => a['sporos:trailOrder'] - c['sporos:trailOrder'])
@@ -298,9 +321,17 @@ function renderWorkspaceDock() {
     dom.bundleChips.appendChild(chip);
   });
 
-  const hasGeo = Boolean(getBundleById('sporos:geometry-foundations'));
+  // Show "→ Pan to Linked Portal" chip whenever an unloaded syllabus portal sits just beyond the horizon
+  const firstPortal = state.resolved.unloadedPortals[0];
+  if (firstPortal) {
+    dom.btnGlidePortal.textContent = `→ Pan to ${firstPortal.name}`;
+    dom.btnGlidePortal.classList.remove('hidden');
+  } else {
+    dom.btnGlidePortal.classList.add('hidden');
+  }
+
   const hasEveryday = Boolean(getBundleById('sporos:everyday-geometry'));
-  dom.btnLoadGeoPair.style.display = (hasGeo && hasEveryday) ? 'none' : '';
+  dom.btnLoadGeoPair.style.display = hasEveryday ? 'none' : '';
 }
 
 async function fetchAndAddBundled(filename, opts = {}) {
@@ -310,38 +341,99 @@ async function fetchAndAddBundled(filename, opts = {}) {
   return addSporosBuffer(buf, filename, opts);
 }
 
-async function loadGeometryEverydayDemo({ replace = true } = {}) {
+/**
+ * Syllabus-Capsulized Demo: opens ONLY everyday-geometry.sporos in Cards view.
+ * Geometry Foundations stays dormant inside links/geometry-foundations.sporos until
+ * the learner pans its Sealed Booster Portal into view (or clicks it)!
+ */
+async function loadEverydaySyllabusDemo({ replace = true } = {}) {
   stopAttractMode();
   dismissTitleScreen();
-  await fetchAndAddBundled('everyday-geometry.sporos', { replace, switchView: 'relations' });
-  await fetchAndAddBundled('geometry-foundations.sporos', { replace: false, switchView: 'relations' });
-  state.camera.targetX = 0;
-  state.camera.targetY = 16;
-  state.camera.targetZoom = 1;
-  showToast('Opened Everyday Geometry ↔ Geometry Foundations (6 live foreign-key bridges)');
+  closeDrawer();
+  await fetchAndAddBundled('everyday-geometry.sporos', { replace, switchView: 'cards' });
+  showToast('Opened Everyday Geometry (capsulized syllabus) — pan right to unlock linked Geometry Foundations!');
 }
 
-async function loadCompanionPortal(portal) {
-  // 1. Check embedded child .sporos inside any currently loaded bundle
-  const source = getBundleById(portal.sourceBundleId);
-  if (portal.embeddedPath && source?.entries.has(portal.embeddedPath)) {
-    const childBytes = source.entries.get(portal.embeddedPath).data;
-    const ab = childBytes.buffer.slice(childBytes.byteOffset, childBytes.byteOffset + childBytes.byteLength);
-    await addSporosBuffer(ab, portal.embeddedPath.split('/').pop(), { replace: false });
-    showToast(`Mounted embedded child bundle: ${portal.name}`);
+async function loadCompanionPortal(portal, { silentFail = false } = {}) {
+  if (!portal || state.loadingPortals.has(portal.bundleId) || getBundleById(portal.bundleId)) return;
+  state.loadingPortals.add(portal.bundleId);
+  try {
+    // 1. Check embedded child .sporos stored inside parent ZIP under links/ (STORE)
+    const source = getBundleById(portal.sourceBundleId);
+    if (portal.embeddedPath && source?.entries.has(portal.embeddedPath)) {
+      const childBytes = source.entries.get(portal.embeddedPath).data;
+      const ab = childBytes.buffer.slice(childBytes.byteOffset, childBytes.byteOffset + childBytes.byteLength);
+      await addSporosBuffer(ab, portal.embeddedPath.split('/').pop(), { replace: false });
+      showToast(`Lazy-loaded embedded syllabus: ${portal.name} — live bridges connected!`);
+      return;
+    }
+    // 2. Try fetching sibling suggestedFile beside Reader
+    if (portal.suggestedFile) {
+      try {
+        await fetchAndAddBundled(portal.suggestedFile, { replace: false });
+        showToast(`Lazy-loaded linked syllabus: ${portal.name} — live bridges connected!`);
+        return;
+      } catch { /* fall through */ }
+    }
+    if (!silentFail) {
+      showToast(`Select "${portal.suggestedFile || portal.bundleId + '.sporos'}" to link live`);
+      dom.fileInput.click();
+    }
+  } finally {
+    state.loadingPortals.delete(portal.bundleId);
+    state.portalCharge.delete(portal.bundleId);
+  }
+}
+
+/**
+ * Checks whether any unloaded syllabus portal has entered the active inner viewport.
+ * If so, charges its radial progress ring (~650ms) and automatically lazy-loads the bundle!
+ */
+function tickPortalAutoLoad(dtMs) {
+  if (state.titleVisible || state.attractActive || state.view === 'relations') return;
+  let anchors = [];
+  if (state.view === 'cards') anchors = cardsView.getPortalAnchors();
+  else if (state.view === 'overworld') anchors = overworld.getPortalAnchors();
+  else if (state.view === 'spill') anchors = state.spillPortals;
+
+  const padX = Math.min(110, width * 0.1);
+  const padY = Math.min(95, height * 0.12);
+
+  for (const a of anchors) {
+    if (state.loadingPortals.has(a.bundleId)) continue;
+    const sp = worldToScreen(a.x, a.y);
+    const inView = sp.x > padX && sp.x < width - padX && sp.y > padY && sp.y < height - padY;
+    const prev = state.portalCharge.get(a.bundleId) || 0;
+    if (inView) {
+      const next = Math.min(1, prev + dtMs / 650);
+      state.portalCharge.set(a.bundleId, next);
+      if (next >= 1) {
+        loadCompanionPortal(a.portal, { silentFail: true });
+      }
+    } else if (prev > 0) {
+      state.portalCharge.set(a.bundleId, Math.max(0, prev - dtMs / 350));
+    }
+  }
+}
+
+function glideToFirstPortal() {
+  stopAttractMode();
+  let anchors = [];
+  if (state.view === 'cards') anchors = cardsView.getPortalAnchors();
+  else if (state.view === 'overworld') anchors = overworld.getPortalAnchors();
+  else if (state.view === 'spill') anchors = state.spillPortals;
+  else {
+    // In Schema view, just load the portal directly
+    const p = state.resolved.unloadedPortals[0];
+    if (p) loadCompanionPortal(p);
     return;
   }
-  // 2. Try fetching suggestedFile beside the Reader (bundled demos)
-  if (portal.suggestedFile) {
-    try {
-      await fetchAndAddBundled(portal.suggestedFile, { replace: false });
-      showToast(`Linked live companion bundle: ${portal.name}`);
-      return;
-    } catch { /* fall through to file picker */ }
-  }
-  // 3. Prompt user to pick the companion .sporos file locally
-  showToast(`Select "${portal.suggestedFile || portal.bundleId + '.sporos'}" to link live`);
-  dom.fileInput.click();
+  const first = anchors[0];
+  if (!first) return;
+  const z = Math.min(state.camera.targetZoom, 0.9);
+  state.camera.targetZoom = z;
+  state.camera.targetX = -first.x * z;
+  state.camera.targetY = -first.y * z;
 }
 
 function dismissTitleScreen() {
@@ -350,39 +442,106 @@ function dismissTitleScreen() {
 }
 
 // ============================================================================
-// View Mode, Trail, Focus & Drawer
+// Atomized Floating Hover Preview Card (Icon -> Hover Card -> Click Flyout)
 // ============================================================================
-function setView(mode, { silent = false } = {}) {
-  const active = getActiveBundle();
-  if (mode === 'overworld') {
-    const themed = active?.theme ? active : state.bundles.find((b) => b.theme);
-    if (!themed) {
-      showToast('No loaded .sporos bundle includes a baked 16-bit /theme/ pack.');
-      return;
-    }
-    overworld.build(themed);
-    if (!state.selectedKey) {
-      state.camera.targetX = 0;
-      state.camera.targetY = 6;
-      state.camera.targetZoom = 0.88;
-    }
-  } else if (mode === 'relations') {
-    relations.build(state.bundles);
-    if (!state.selectedKey) {
-      state.camera.targetX = 0;
-      state.camera.targetY = 16;
-      state.camera.targetZoom = state.bundles.length >= 3 ? 0.82 : 0.98;
-    }
-  } else if (mode === 'spill' && !state.selectedKey) {
-    state.camera.targetX = 0;
-    state.camera.targetY = 0;
-    state.camera.targetZoom = state.bundles.length > 1 ? 0.86 : 1.0;
+function updateHoverCard() {
+  if (!state.hoveredKey || state.draggingNode || state.draggingCard || state.panning || state.titleVisible || state.attractActive) {
+    dom.hoverCard.classList.add('hidden');
+    return;
   }
 
+  const [bundleId, sporeId] = state.hoveredKey.split('::');
+  const bundle = getBundleById(bundleId);
+  const entity = bundle?.spores.find((s) => s['@id'] === sporeId);
+  if (!bundle || !entity) {
+    dom.hoverCard.classList.add('hidden');
+    return;
+  }
+
+  const role = entity['sporos:role'] || 'source';
+  const weight = typeof entity['sporos:weight'] === 'number' ? entity['sporos:weight'] : 0.6;
+  const cluster = entity['sporos:cluster'] || 'general';
+  const clusterLabel = bundle.manifest['sporos:clusters']?.[cluster]?.label || cluster;
+  const layer = entity['sporos:layer'] || 'deterministic';
+
+  const linkedBridges = state.resolved.bridges.filter(
+    (br) => br.fromKey === state.hoveredKey || br.toKey === state.hoveredKey
+  );
+  const internalCount = (entity['sporos:relations'] || []).filter((r) => !r.targetBundle).length;
+
+  dom.hcBadge.textContent = `${role} · ${clusterLabel}`;
+  dom.hcPower.textContent = `PWR ${Math.round(weight * 100)}`;
+  dom.hcTitle.textContent = entity.name || sporeId;
+  dom.hcSummary.textContent = entity['sporos:summary'] || 'Click to open the full knowledge brief.';
+
+  dom.hcAttrs.innerHTML = '';
+  const attrs = [
+    layer.toUpperCase(),
+    entity['sporos:trailOrder'] ? `TRAIL #${entity['sporos:trailOrder']}` : null,
+    `${internalCount + linkedBridges.length} LINK${internalCount + linkedBridges.length === 1 ? '' : 'S'}`,
+    state.bundles.length > 1 ? bundle.rootEntity.name : null,
+  ].filter(Boolean);
+  for (const a of attrs) {
+    const span = document.createElement('span');
+    span.className = 'hc-attr';
+    span.textContent = a;
+    dom.hcAttrs.appendChild(span);
+  }
+
+  if (linkedBridges.length > 0) {
+    const br = linkedBridges[0];
+    dom.hcTransmute.textContent = `⚡ ${br.transmutation || `${br.relationType} → ${br.toSporeName}`}`;
+    dom.hcTransmute.classList.remove('hidden');
+  } else {
+    dom.hcTransmute.classList.add('hidden');
+  }
+
+  // Position smartly beside cursor without colliding with edges or open drawer
+  const cardW = 282;
+  const cardH = 210;
+  const drawerOpen = !dom.readerDrawer.classList.contains('hidden');
+  const maxRight = drawerOpen ? width - 488 : width - 16;
+  let left = state.pointerScreenPos.x + 22;
+  let top = state.pointerScreenPos.y - 24;
+  if (left + cardW > maxRight) left = state.pointerScreenPos.x - cardW - 22;
+  if (left < 16) left = 16;
+  if (top + cardH > height - 20) top = height - cardH - 20;
+  if (top < 74) top = 74;
+
+  dom.hoverCard.style.left = `${Math.round(left)}px`;
+  dom.hoverCard.style.top = `${Math.round(top)}px`;
+  dom.hoverCard.classList.remove('hidden');
+}
+
+// ============================================================================
+// View Mode, Trail, Focus & Drawer
+// ============================================================================
+function setView(mode, { silent = false, keepCamera = false } = {}) {
   state.view = mode;
   dom.btnViewSpill.classList.toggle('active', mode === 'spill');
-  dom.btnViewRelations.classList.toggle('active', mode === 'relations');
+  dom.btnViewCards.classList.toggle('active', mode === 'cards');
   dom.btnViewOverworld.classList.toggle('active', mode === 'overworld');
+  dom.btnViewRelations.classList.toggle('active', mode === 'relations');
+
+  if (!keepCamera && !state.selectedKey) {
+    if (mode === 'cards') {
+      state.camera.targetX = 0;
+      state.camera.targetY = 20;
+      state.camera.targetZoom = state.bundles.length > 1 ? 0.78 : 0.92;
+    } else if (mode === 'overworld') {
+      state.camera.targetX = 0;
+      state.camera.targetY = 6;
+      state.camera.targetZoom = state.bundles.length > 1 ? 0.72 : 0.88;
+    } else if (mode === 'relations') {
+      state.camera.targetX = 0;
+      state.camera.targetY = 16;
+      state.camera.targetZoom = state.bundles.length >= 3 ? 0.82 : 0.96;
+    } else {
+      state.camera.targetX = 0;
+      state.camera.targetY = 0;
+      state.camera.targetZoom = state.bundles.length > 1 ? 0.85 : 1.0;
+    }
+  }
 
   if (!silent) {
     logLanPacket('sync.camera', {
@@ -401,6 +560,7 @@ function setXray(enabled) {
   dom.xrayPanel.classList.toggle('hidden', !enabled);
   dom.tabletopHint.style.display = enabled ? 'none' : '';
   if (enabled) updateXrayPanel();
+  updateTransmutationBar();
 }
 
 function updateTrailLabel() {
@@ -409,7 +569,7 @@ function updateTrailLabel() {
   dom.trailLabel.textContent = `Trail ${current}/${total}`;
 }
 
-function focusSpore(sporeId, { bundleId = null, zoom = 1.1, openCard = true } = {}) {
+function focusSpore(sporeId, { bundleId = null, zoom = 1.05, openCard = true } = {}) {
   const targetBundle = bundleId ? getBundleById(bundleId) : getActiveBundle();
   if (!targetBundle) return;
   const entity = targetBundle.spores.find((s) => s['@id'] === sporeId);
@@ -418,6 +578,7 @@ function focusSpore(sporeId, { bundleId = null, zoom = 1.1, openCard = true } = 
   const key = sporeKey(targetBundle.bundleId, sporeId);
   state.selectedKey = key;
   state.selectedBridgeId = null;
+  dom.hoverCard.classList.add('hidden');
 
   const tIdx = state.trailNodes.findIndex((t) => t.bundleId === targetBundle.bundleId && t.entity['@id'] === sporeId);
   if (tIdx >= 0) {
@@ -425,26 +586,37 @@ function focusSpore(sporeId, { bundleId = null, zoom = 1.1, openCard = true } = 
     updateTrailLabel();
   }
 
-  if (state.view === 'relations') {
+  const drawerShift = openCard ? -Math.min(185, width * 0.145) : 0;
+  if (state.view === 'cards') {
+    const c = cardsView.cardByKey.get(key);
+    if (c) {
+      const z = Math.min(zoom, 0.96);
+      state.camera.targetZoom = z;
+      state.camera.targetX = -(c.x + c.w / 2) * z + drawerShift;
+      state.camera.targetY = -(c.y + c.h / 2) * z;
+    }
+  } else if (state.view === 'relations') {
     const rr = relations.rowRects.get(key);
     if (rr && openCard) {
-      const cx = rr.x + rr.w / 2;
-      const cy = rr.y + rr.h / 2;
-      const drawerShift = -Math.min(180, width * 0.14);
-      state.camera.targetZoom = Math.min(state.camera.targetZoom, 0.96);
-      state.camera.targetX = -cx * state.camera.targetZoom + drawerShift;
-      state.camera.targetY = -cy * state.camera.targetZoom;
+      const z = Math.min(state.camera.targetZoom, 0.94);
+      state.camera.targetZoom = z;
+      state.camera.targetX = -(rr.x + rr.w / 2) * z + drawerShift;
+      state.camera.targetY = -(rr.y + rr.h / 2) * z;
+    }
+  } else if (state.view === 'overworld') {
+    const lm = overworld.landmarkByKey.get(key) || overworld.landmarkById.get(sporeId);
+    if (lm) {
+      const z = Math.min(zoom, 0.95);
+      state.camera.targetZoom = z;
+      state.camera.targetX = -lm.x * z + drawerShift;
+      state.camera.targetY = -lm.y * z;
     }
   } else {
-    const pos = state.view === 'overworld'
-      ? overworld.landmarkById.get(sporeId)
-      : physics.nodeByKey.get(key);
-    if (pos) {
-      const effectiveZoom = state.view === 'overworld' ? Math.min(zoom, 0.96) : zoom;
-      const drawerShift = openCard ? -Math.min(180, width * 0.14) : 0;
-      state.camera.targetZoom = effectiveZoom;
-      state.camera.targetX = -pos.x * effectiveZoom + drawerShift;
-      state.camera.targetY = -pos.y * effectiveZoom;
+    const node = physics.nodeByKey.get(key);
+    if (node) {
+      state.camera.targetZoom = zoom;
+      state.camera.targetX = -node.x * zoom + drawerShift;
+      state.camera.targetY = -node.y * zoom;
     }
   }
 
@@ -465,7 +637,7 @@ function openDrawerForSpore(bundle, entity) {
   const tags = [
     { text: bundle.rootEntity.name || bundle.bundleId, cls: '' },
     { text: entity['sporos:role'] || 'spore', cls: '' },
-    { text: `w=${entity['sporos:weight'] ?? 0.5}`, cls: '' },
+    { text: `PWR ${Math.round((entity['sporos:weight'] ?? 0.5) * 100)}`, cls: '' },
     { text: layer, cls: layer },
     entry ? { text: `${entry.method === 0 ? 'STORE' : 'DEFLATE'} · ${(entry.uncompressedSize / 1024).toFixed(1)} KB`, cls: '' } : null,
   ].filter(Boolean);
@@ -480,7 +652,6 @@ function openDrawerForSpore(bundle, entity) {
   dom.drawerTitle.textContent = entity.name || id;
   dom.drawerBody.innerHTML = renderMarkdown(rawMd);
 
-  // Collect internal AND cross-bundle relational chips
   dom.drawerLinks.innerHTML = '';
   const chips = [];
 
@@ -490,14 +661,17 @@ function openDrawerForSpore(bundle, entity) {
       const targetSpore = peer?.spores.find((s) => s['@id'] === rel.target);
       chips.push({
         crossBundle: true,
-        label: `FK ${rel.type} → ${peer ? (targetSpore?.name || rel.target) : rel.targetBundle}`,
+        label: `⚡ ${rel.type} → ${peer ? (targetSpore?.name || rel.target) : `Unlock ${rel.targetBundle}`}`,
         onClick: async () => {
           stopAttractMode();
           if (peer) {
             focusSpore(rel.target, { bundleId: peer.bundleId });
           } else {
             const cat = (bundle.linkedBundles || []).find((lb) => lb.bundleId === rel.targetBundle);
-            if (cat) await loadCompanionPortal({ ...cat, sourceBundleId: bundle.bundleId });
+            if (cat) {
+              await loadCompanionPortal({ ...cat, sourceBundleId: bundle.bundleId });
+              focusSpore(rel.target, { bundleId: rel.targetBundle });
+            }
           }
         },
       });
@@ -511,8 +685,7 @@ function openDrawerForSpore(bundle, entity) {
     }
   }
 
-  // Incoming cross-bundle bridges from other open .sporos files!
-  for (const br of relations.bridges) {
+  for (const br of state.resolved.bridges) {
     if (br.toKey === key) {
       chips.push({
         crossBundle: true,
@@ -522,7 +695,6 @@ function openDrawerForSpore(bundle, entity) {
     }
   }
 
-  // Incoming internal relations
   for (const other of bundle.spores) {
     for (const rel of other['sporos:relations'] || []) {
       if (!rel.targetBundle && rel.target === id) {
@@ -585,11 +757,12 @@ function closeDrawer() {
 }
 
 // ============================================================================
-// Transmutation Callout Bar (Shows Abstract -> Everyday Life Bridges)
+// Transmutation Callout Bar
 // ============================================================================
 function updateTransmutationBar() {
-  if (state.attractActive) {
+  if (state.attractActive || state.xray) {
     dom.transmutationBar.classList.add('hidden');
+    dom.tabletopHint.style.display = state.xray ? 'none' : '';
     return;
   }
   const activeBridgeId = state.hoveredBridgeId || state.selectedBridgeId;
@@ -597,20 +770,20 @@ function updateTransmutationBar() {
 
   let bridge = null;
   if (activeBridgeId) {
-    bridge = relations.bridges.find((b) => b.id === activeBridgeId) || null;
+    bridge = state.resolved.bridges.find((b) => b.id === activeBridgeId) || null;
   } else if (activeKey) {
-    bridge = relations.bridges.find((b) => b.fromKey === activeKey || b.toKey === activeKey) || null;
+    bridge = state.resolved.bridges.find((b) => b.fromKey === activeKey || b.toKey === activeKey) || null;
   }
 
-  if (!bridge || state.xray) {
+  if (!bridge) {
     dom.transmutationBar.classList.add('hidden');
-    dom.tabletopHint.style.display = state.xray ? 'none' : '';
+    dom.tabletopHint.style.display = '';
     return;
   }
 
   const badge = bridge.status === 'exact-hash' ? 'EXACT HASH BRIDGE' :
-                bridge.status === 'version-compatible' ? 'VERSION-COMPATIBLE BRIDGE' :
-                'UNLOADED PORTAL';
+                bridge.status === 'version-compatible' ? 'VERSION-COMPATIBLE' :
+                'LINKED PORTAL';
   dom.transmutationRoute.textContent = `${bridge.fromSporeName}  —[${bridge.relationType}]→  ${bridge.toSporeName}  ·  ${badge}`;
   dom.transmutationText.textContent = bridge.transmutation || bridge.label;
   dom.transmutationBar.classList.remove('hidden');
@@ -618,12 +791,13 @@ function updateTransmutationBar() {
 }
 
 // ============================================================================
-// Arcade Attract Mode (attract.json live engine choreography)
+// Arcade Attract Mode (attract.json)
 // ============================================================================
 function beginAttractMode() {
   const active = getActiveBundle();
   if (!active?.attract) return;
   dismissTitleScreen();
+  dom.hoverCard.classList.add('hidden');
   state.attractActive = true;
   state.attractStart = performance.now();
   state.attractFiredSteps.clear();
@@ -729,17 +903,17 @@ function updateXrayPanel() {
     dom.xrayContent.textContent = vecLine + JSON.stringify(entity, null, 2);
   } else if (state.xrayTab === 'bridges') {
     dom.xrayContent.textContent = JSON.stringify({
-      openBundles: state.bundles.map((b) => ({
-        bundleId: b.bundleId,
-        name: b.rootEntity.name,
-        rootHash: b.rootHash,
+      openBundles: state.bundles.map((b) => ({ bundleId: b.bundleId, name: b.rootEntity.name, rootHash: b.rootHash })),
+      lazyLoadPortals: state.resolved.unloadedPortals.map((p) => ({
+        bundleId: p.bundleId,
+        name: p.name,
+        embeddedInZip: p.hasEmbedded,
       })),
-      foreignKeyBridges: relations.bridges.map((br) => ({
+      foreignKeyBridges: state.resolved.bridges.map((br) => ({
         from: `${br.fromBundleId}::${br.fromSporeId}`,
         relation: br.relationType,
         to: `${br.toBundleId}::${br.toSporeId}`,
         resolution: br.status,
-        transmutation: br.transmutation,
       })),
     }, null, 2);
   } else if (state.xrayTab === 'container') {
@@ -753,9 +927,7 @@ function updateXrayPanel() {
       loadedWorkspaceCount: state.bundles.length,
     }, null, 2);
   } else if (state.xrayTab === 'provenance') {
-    const allProv = state.bundles.flatMap((b) =>
-      b.provenance.map((p) => ({ bundle: b.bundleId, ...p }))
-    );
+    const allProv = state.bundles.flatMap((b) => b.provenance.map((p) => ({ bundle: b.bundleId, ...p })));
     dom.xrayContent.textContent = JSON.stringify(allProv, null, 2);
   } else if (state.xrayTab === 'lan') {
     dom.xrayContent.textContent = JSON.stringify({
@@ -767,11 +939,9 @@ function updateXrayPanel() {
 }
 
 // ============================================================================
-// Sidecar Notes (.sporos.notes) & Tabletop Whiteboard
+// Sidecar Notes (.sporos.notes) & Whiteboard
 // ============================================================================
-function sidecarKey(rootHash) {
-  return `sporos.notes.${rootHash || 'default'}`;
-}
+function sidecarKey(rootHash) { return `sporos.notes.${rootHash || 'default'}`; }
 function loadLocalSidecar(rootHash) {
   try {
     const raw = localStorage.getItem(sidecarKey(rootHash));
@@ -781,9 +951,7 @@ function loadLocalSidecar(rootHash) {
 function saveLocalSidecar() {
   const active = getActiveBundle();
   if (!active) return;
-  try {
-    localStorage.setItem(sidecarKey(active.rootHash), JSON.stringify(state.draftSpores));
-  } catch { /* ignore */ }
+  try { localStorage.setItem(sidecarKey(active.rootHash), JSON.stringify(state.draftSpores)); } catch { /* ignore */ }
   dom.notesCount.textContent = String(state.draftSpores.length);
 }
 
@@ -865,7 +1033,7 @@ dom.btnExportNotes.addEventListener('click', () => {
 });
 
 // ============================================================================
-// Canvas Rendering (Spore Spill + Relations + 16-Bit Overworld)
+// Spore Spill Renderer (Multi-Constellation + Lazy-Loading Horizon Portals)
 // ============================================================================
 function drawSporeSpill(timeMs) {
   ctx.save();
@@ -879,15 +1047,13 @@ function drawSporeSpill(timeMs) {
   ctx.translate(width / 2 + state.camera.x, height / 2 + state.camera.y);
   ctx.scale(state.camera.zoom, state.camera.zoom);
 
-  // Constellation halos & labels when 2+ bundles are open
   const multi = physics.constellations.size > 1;
   for (const con of physics.constellations.values()) {
     ctx.save();
     ctx.strokeStyle = state.xray ? 'rgba(93, 168, 140, 0.22)' : 'rgba(236, 224, 206, 0.05)';
     ctx.lineWidth = 1;
     ctx.setLineDash(state.xray ? [5, 5] : []);
-    const radii = multi ? [100, 195] : [120, 230, 350];
-    for (const r of radii) {
+    for (const r of (multi ? [100, 195] : [120, 230, 350])) {
       ctx.beginPath();
       ctx.arc(con.cx, con.cy, r, 0, Math.PI * 2);
       ctx.stroke();
@@ -902,18 +1068,16 @@ function drawSporeSpill(timeMs) {
     ctx.restore();
   }
 
-  // Semantic edges (internal + glowing cross-bundle mycelial bridges)
+  // Internal + Live Cross-Bundle Bridges
   for (const edge of physics.edges) {
     const a = edge.source;
     const b = edge.target;
-    const isHighlighted =
+    const isHi =
       (state.highlightTether &&
         ((state.highlightTether.from === a.key && state.highlightTether.to === b.key) ||
          (state.highlightTether.to === a.key && state.highlightTether.from === b.key))) ||
-      state.selectedKey === a.key ||
-      state.selectedKey === b.key ||
-      state.hoveredKey === a.key ||
-      state.hoveredKey === b.key;
+      state.selectedKey === a.key || state.selectedKey === b.key ||
+      state.hoveredKey === a.key || state.hoveredKey === b.key;
 
     const curveFactor = edge.crossBundle ? 0.16 : 0.08;
     const mx = (a.x + b.x) / 2 - (b.y - a.y) * curveFactor;
@@ -925,13 +1089,13 @@ function drawSporeSpill(timeMs) {
     ctx.moveTo(a.x, a.y);
     ctx.quadraticCurveTo(mx, my, b.x, b.y);
     ctx.strokeStyle = edge.crossBundle
-      ? (isHighlighted ? '#f7d674' : 'rgba(229, 162, 70, 0.56)')
-      : (isHighlighted ? 'rgba(229, 162, 70, 0.78)' : 'rgba(236, 224, 206, 0.14)');
-    ctx.lineWidth = edge.crossBundle ? (isHighlighted ? 2.8 : 1.9) : (isHighlighted ? 2.1 : 1.15);
+      ? (isHi ? '#f7d674' : 'rgba(229, 162, 70, 0.56)')
+      : (isHi ? 'rgba(229, 162, 70, 0.78)' : 'rgba(236, 224, 206, 0.14)');
+    ctx.lineWidth = edge.crossBundle ? (isHi ? 2.8 : 1.9) : (isHi ? 2.1 : 1.15);
     ctx.stroke();
     ctx.restore();
 
-    if (isHighlighted) {
+    if (isHi) {
       ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = edge.crossBundle ? '#f7d674' : '#f3c97d';
@@ -939,13 +1103,30 @@ function drawSporeSpill(timeMs) {
     }
   }
 
+  // Horizon tethers to unloaded syllabus portals
+  for (const br of state.resolved.bridges) {
+    if (br.status !== 'portal') continue;
+    const a = physics.nodeByKey.get(br.fromKey);
+    const p = state.spillPortals.find((sp) => sp.bundleId === br.toBundleId);
+    if (!a || !p) continue;
+    ctx.save();
+    ctx.setLineDash([5, 6]);
+    ctx.strokeStyle = 'rgba(107, 163, 190, 0.42)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Spore medallions
   const pulse = 0.5 + 0.5 * Math.sin(timeMs * 0.003);
   for (const node of physics.nodes) {
     const isSelected = state.selectedKey === node.key;
     const isHovered = state.hoveredKey === node.key;
-    const hasFK = relations.foreignKeys.has(node.key);
-    const hasPK = relations.referencedKeys.has(node.key);
+    const hasFK = state.resolved.foreignKeys.has(node.key);
+    const hasPK = state.resolved.referencedKeys.has(node.key);
 
     ctx.save();
     ctx.translate(node.x, node.y);
@@ -999,7 +1180,7 @@ function drawSporeSpill(timeMs) {
     ctx.font = node.isSeed ? '700 10.5px ui-monospace, SFMono-Regular, monospace' : '600 9.5px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = node.isSeed ? '#17120c' : '#d8cfc2';
-    ctx.fillText(node.isSeed ? 'SEED' : (hasPK ? 'PK' : hasFK ? 'FK' : (node.role || '').toUpperCase()), 0, node.isSeed ? 4 : 11);
+    ctx.fillText(node.isSeed ? 'SEED' : (hasPK ? 'CORE' : hasFK ? 'LINK' : (node.role || '').toUpperCase()), 0, node.isSeed ? 4 : 11);
 
     if (node.trailOrder !== null && !multi) {
       ctx.beginPath();
@@ -1028,6 +1209,39 @@ function drawSporeSpill(timeMs) {
     ctx.restore();
   }
 
+  // Horizon Portal Nodes (Lazy-Loading Linked Syllabi)
+  for (const p of state.spillPortals) {
+    const charge = state.portalCharge.get(p.bundleId) || 0;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(22, 30, 36, 0.88)';
+    ctx.fill();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = charge > 0 ? '#f7d674' : '#6ba3be';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (charge > 0) {
+      ctx.strokeStyle = '#f7d674';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 50, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, charge));
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#9dd0e8';
+    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(charge > 0 ? 'UNLOCKING…' : 'PORTAL', 0, -4);
+    ctx.fillStyle = '#f2ebe0';
+    ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(p.name, 0, 14);
+    ctx.restore();
+  }
+
   // Student Whiteboard Draft Spores
   for (const draft of state.draftSpores) {
     ctx.save();
@@ -1045,8 +1259,7 @@ function drawSporeSpill(timeMs) {
     ctx.fillText('DRAFT SPORE', 0, -9);
     ctx.fillStyle = '#f2ebe0';
     ctx.font = '500 11px ui-sans-serif, system-ui, sans-serif';
-    const dt = draft.title.length > 18 ? draft.title.slice(0, 16) + '…' : draft.title;
-    ctx.fillText(dt, 0, 9);
+    ctx.fillText(draft.title.length > 18 ? draft.title.slice(0, 16) + '…' : draft.title, 0, 9);
     ctx.restore();
   }
 
@@ -1088,10 +1301,12 @@ function roundRect(c, x, y, w, h, r) {
 // ============================================================================
 let lastTime = performance.now();
 function loop(now) {
-  const dt = Math.min(2, (now - lastTime) / 16.67);
+  const dtMs = Math.min(48, now - lastTime);
+  const dt = Math.min(2, dtMs / 16.67);
   lastTime = now;
 
   tickAttractMode(now);
+  tickPortalAutoLoad(dtMs);
 
   state.camera.x += (state.camera.targetX - state.camera.x) * 0.12;
   state.camera.y += (state.camera.targetY - state.camera.y) * 0.12;
@@ -1103,20 +1318,12 @@ function loop(now) {
 
   ctx.save();
   ctx.scale(dpr, dpr);
-  const active = getActiveBundle();
-  if (state.bundles.length > 0 && state.view === 'relations') {
+  if (state.bundles.length > 0 && state.view === 'cards') {
+    cardsView.render(ctx, width, height, state.camera, state, now, state.portalCharge);
+  } else if (state.bundles.length > 0 && state.view === 'relations') {
     relations.render(ctx, width, height, state.camera, state);
   } else if (state.bundles.length > 0 && state.view === 'overworld') {
-    const themed = active?.theme ? active : state.bundles.find((b) => b.theme);
-    const owState = {
-      ...state,
-      selectedId: state.selectedKey?.split('::')[1] || null,
-      hoveredId: state.hoveredKey?.split('::')[1] || null,
-      highlightTether: state.highlightTether
-        ? { from: state.highlightTether.from.split('::')[1], to: state.highlightTether.to.split('::')[1] }
-        : null,
-    };
-    overworld.render(ctx, width, height, state.camera, themed, owState, now);
+    overworld.render(ctx, width, height, state.camera, state.bundles, state, now, state.portalCharge);
   } else {
     drawSporeSpill(now);
   }
@@ -1141,8 +1348,16 @@ function hitTestDraft(worldX, worldY) {
   return null;
 }
 
+function hitTestSpillPortal(wx, wy) {
+  for (const p of state.spillPortals) {
+    if (Math.hypot(wx - p.x, wy - p.y) <= p.radius + 8) return p;
+  }
+  return null;
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   stopAttractMode();
+  dom.hoverCard.classList.add('hidden');
   const rect = canvas.getBoundingClientRect();
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
@@ -1178,6 +1393,7 @@ canvas.addEventListener('pointermove', (e) => {
   const rect = canvas.getBoundingClientRect();
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
+  state.pointerScreenPos = { x: sx, y: sy };
   const w = screenToWorld(sx, sy);
 
   if (Math.hypot(sx - state.pointerDownPos.x, sy - state.pointerDownPos.y) > 4) {
@@ -1204,35 +1420,52 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // Hover handling per view
-  if (state.view === 'relations') {
+  let nextKey = null;
+  let nextBridge = null;
+  let pointerCursor = 'grab';
+
+  if (state.view === 'cards') {
+    const cardHit = cardsView.hitTest(w.x, w.y);
+    const portalHit = !cardHit ? cardsView.hitTestPortal(w.x, w.y) : null;
+    nextKey = cardHit ? cardHit.key : null;
+    pointerCursor = (cardHit || portalHit) ? 'pointer' : 'grab';
+  } else if (state.view === 'relations') {
     const rowHit = relations.hitTestRow(w.x, w.y);
     const bridgeHit = !rowHit ? relations.hitTestBridge(w.x, w.y) : null;
     const hdrHit = !rowHit && !bridgeHit ? relations.hitTestHeader(w.x, w.y) : null;
     const portalHit = !rowHit && !bridgeHit ? relations.hitTestPortalAction(w.x, w.y) : null;
-
-    const nextKey = rowHit ? rowHit.row.key : null;
-    const nextBridge = bridgeHit ? bridgeHit.id : null;
-    if (nextKey !== state.hoveredKey || nextBridge !== state.hoveredBridgeId) {
-      state.hoveredKey = nextKey;
-      state.hoveredBridgeId = nextBridge;
-      updateTransmutationBar();
-      if (state.xray) updateXrayPanel();
-    }
-    canvas.style.cursor = (rowHit || bridgeHit || portalHit) ? 'pointer' : (hdrHit ? 'move' : 'grab');
+    nextKey = rowHit && rowHit.card.kind !== 'portal' ? rowHit.row.key : null;
+    nextBridge = bridgeHit ? bridgeHit.id : null;
+    pointerCursor = (rowHit || bridgeHit || portalHit) ? 'pointer' : (hdrHit ? 'move' : 'grab');
+  } else if (state.view === 'overworld') {
+    const lmHit = overworld.hitTest(w.x, w.y);
+    const portalHit = !lmHit ? overworld.hitTestPortal(w.x, w.y) : null;
+    const draftHit = !lmHit && !portalHit ? hitTestDraft(w.x, w.y) : null;
+    nextKey = lmHit ? lmHit.key : null;
+    pointerCursor = (lmHit || portalHit || draftHit) ? 'pointer' : 'grab';
   } else {
-    const hit = state.view === 'overworld' ? overworld.hitTest(w.x, w.y) : physics.hitTest(w.x, w.y);
-    const draftHit = !hit ? hitTestDraft(w.x, w.y) : null;
-    const active = getActiveBundle();
-    const nextKey = hit ? (hit.key || (active ? sporeKey(active.bundleId, hit.id) : null)) : null;
-    if (nextKey !== state.hoveredKey) {
-      state.hoveredKey = nextKey;
-      state.hoveredBridgeId = null;
-      updateTransmutationBar();
-      if (state.xray) updateXrayPanel();
-    }
-    canvas.style.cursor = (hit || draftHit) ? 'pointer' : 'grab';
+    const hit = physics.hitTest(w.x, w.y);
+    const portalHit = !hit ? hitTestSpillPortal(w.x, w.y) : null;
+    const draftHit = !hit && !portalHit ? hitTestDraft(w.x, w.y) : null;
+    nextKey = hit ? hit.key : null;
+    pointerCursor = (hit || portalHit || draftHit) ? 'pointer' : 'grab';
   }
+
+  canvas.style.cursor = pointerCursor;
+  if (nextKey !== state.hoveredKey || nextBridge !== state.hoveredBridgeId) {
+    state.hoveredKey = nextKey;
+    state.hoveredBridgeId = nextBridge;
+    updateTransmutationBar();
+    if (state.xray) updateXrayPanel();
+  }
+  updateHoverCard();
+});
+
+canvas.addEventListener('pointerleave', () => {
+  state.hoveredKey = null;
+  state.hoveredBridgeId = null;
+  dom.hoverCard.classList.add('hidden');
+  updateTransmutationBar();
 });
 
 canvas.addEventListener('pointerup', async (e) => {
@@ -1241,104 +1474,91 @@ canvas.addEventListener('pointerup', async (e) => {
   const sy = e.clientY - rect.top;
   const w = screenToWorld(sx, sy);
 
-  if (state.draggingCard) {
-    state.draggingCard = null;
-    return;
-  }
+  if (state.draggingCard) { state.draggingCard = null; return; }
   if (state.draggingNode) {
     const node = state.draggingNode;
     node.dragging = false;
     state.draggingNode = null;
-    if (!state.pointerMoved) {
-      focusSpore(node.id, { bundleId: node.bundleId });
-    }
+    if (!state.pointerMoved) focusSpore(node.id, { bundleId: node.bundleId });
     return;
   }
 
   if (state.panning) {
     state.panning = false;
     if (!state.pointerMoved) {
-      if (state.view === 'relations') {
+      if (state.view === 'cards') {
+        const cardHit = cardsView.hitTest(w.x, w.y);
+        if (cardHit) { focusSpore(cardHit.id, { bundleId: cardHit.bundleId }); return; }
+        const pHit = cardsView.hitTestPortal(w.x, w.y);
+        if (pHit) { await loadCompanionPortal(pHit.portal); return; }
+        closeDrawer();
+      } else if (state.view === 'relations') {
         const rowHit = relations.hitTestRow(w.x, w.y);
         if (rowHit) {
-          if (rowHit.card.kind === 'portal') {
-            await loadCompanionPortal(rowHit.card.portal);
-          } else {
-            focusSpore(rowHit.row.sporeId, { bundleId: rowHit.row.bundleId });
-          }
+          if (rowHit.card.kind === 'portal') await loadCompanionPortal(rowHit.card.portal);
+          else focusSpore(rowHit.row.sporeId, { bundleId: rowHit.row.bundleId });
           return;
         }
         const bridgeHit = relations.hitTestBridge(w.x, w.y);
-        if (bridgeHit) {
-          state.selectedBridgeId = bridgeHit.id;
-          state.selectedKey = null;
-          updateTransmutationBar();
-          return;
-        }
-        const portalHit = relations.hitTestPortalAction(w.x, w.y);
-        if (portalHit) {
-          await loadCompanionPortal(portalHit);
-          return;
-        }
+        if (bridgeHit) { state.selectedBridgeId = bridgeHit.id; state.selectedKey = null; updateTransmutationBar(); return; }
+        const pHit = relations.hitTestPortalAction(w.x, w.y);
+        if (pHit) { await loadCompanionPortal(pHit); return; }
         closeDrawer();
+      } else if (state.view === 'overworld') {
+        const lmHit = overworld.hitTest(w.x, w.y);
+        if (lmHit) { focusSpore(lmHit.id, { bundleId: lmHit.bundleId }); return; }
+        const pHit = overworld.hitTestPortal(w.x, w.y);
+        if (pHit) { await loadCompanionPortal(pHit.portal); return; }
+        const draftHit = hitTestDraft(w.x, w.y);
+        if (draftHit) openDrawerForDraft(draftHit);
       } else {
-        const hit = state.view === 'overworld' ? overworld.hitTest(w.x, w.y) : physics.hitTest(w.x, w.y);
-        if (hit) {
-          const bId = hit.bundleId || getActiveBundle()?.bundleId;
-          focusSpore(hit.id, { bundleId: bId });
-        } else {
-          const draftHit = hitTestDraft(w.x, w.y);
-          if (draftHit) openDrawerForDraft(draftHit);
-        }
+        const hit = physics.hitTest(w.x, w.y);
+        if (hit) { focusSpore(hit.id, { bundleId: hit.bundleId }); return; }
+        const pHit = hitTestSpillPortal(w.x, w.y);
+        if (pHit) { await loadCompanionPortal(pHit.portal); return; }
+        const draftHit = hitTestDraft(w.x, w.y);
+        if (draftHit) openDrawerForDraft(draftHit);
       }
     }
   }
 });
 
 canvas.addEventListener('dblclick', (e) => {
-  if (state.bundles.length === 0 || state.view === 'relations') return;
+  if (state.bundles.length === 0 || state.view === 'relations' || state.view === 'cards') return;
   stopAttractMode();
   const rect = canvas.getBoundingClientRect();
   const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
   const hit = state.view === 'overworld' ? overworld.hitTest(w.x, w.y) : physics.hitTest(w.x, w.y);
-  if (!hit && !hitTestDraft(w.x, w.y)) {
-    openWhiteboardAt(w.x, w.y);
-  }
+  if (!hit && !hitTestDraft(w.x, w.y)) openWhiteboardAt(w.x, w.y);
 });
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   stopAttractMode();
   const factor = e.deltaY < 0 ? 1.12 : 0.89;
-  state.camera.targetZoom = Math.max(0.42, Math.min(2.6, state.camera.targetZoom * factor));
+  state.camera.targetZoom = Math.max(0.4, Math.min(2.6, state.camera.targetZoom * factor));
 }, { passive: false });
 
-// Toolbar bindings
-dom.btnOpenGenesis.addEventListener('click', () => {
-  dismissTitleScreen();
-  physics.ejectFromSeed();
-});
-dom.btnDemoRelations.addEventListener('click', () => loadGeometryEverydayDemo({ replace: true }));
-dom.btnLoadGeoPair.addEventListener('click', () => loadGeometryEverydayDemo({ replace: false }));
+// Toolbar & Keyboard bindings
+dom.btnOpenGenesis.addEventListener('click', () => { dismissTitleScreen(); physics.ejectFromSeed(); });
+dom.btnDemoRelations.addEventListener('click', () => loadEverydaySyllabusDemo({ replace: true }));
+dom.btnLoadGeoPair.addEventListener('click', () => loadEverydaySyllabusDemo({ replace: false }));
+dom.btnGlidePortal.addEventListener('click', glideToFirstPortal);
 dom.btnRunAttract.addEventListener('click', () => beginAttractMode());
 dom.btnViewSpill.addEventListener('click', () => { stopAttractMode(); setView('spill'); });
-dom.btnViewRelations.addEventListener('click', () => { stopAttractMode(); setView('relations'); });
+dom.btnViewCards.addEventListener('click', () => { stopAttractMode(); setView('cards'); });
 dom.btnViewOverworld.addEventListener('click', () => { stopAttractMode(); setView('overworld'); });
+dom.btnViewRelations.addEventListener('click', () => { stopAttractMode(); setView('relations'); });
 dom.btnRespill.addEventListener('click', () => {
   stopAttractMode();
+  closeDrawer();
   if (state.view === 'relations') {
     relations.savedPositions.clear();
     relations.build(state.bundles);
-    state.camera.targetX = 0;
-    state.camera.targetY = 16;
-    state.camera.targetZoom = state.bundles.length >= 3 ? 0.82 : 0.98;
-  } else {
-    setView('spill');
-    state.camera.targetX = 0;
-    state.camera.targetY = 0;
-    state.camera.targetZoom = state.bundles.length > 1 ? 0.86 : 1;
+  } else if (state.view === 'spill') {
     physics.ejectFromSeed();
   }
+  setView(state.view);
 });
 dom.btnXray.addEventListener('click', () => { stopAttractMode(); setXray(!state.xray); });
 dom.btnCloseDrawer.addEventListener('click', () => { stopAttractMode(); closeDrawer(); });
@@ -1382,19 +1602,14 @@ dom.btnCopyPrime.addEventListener('click', async () => {
   }
 });
 
-// Multi-bundle offline search across every loaded .sporos search.json
+// Multi-bundle offline search
 dom.searchInput.addEventListener('input', () => {
   const q = dom.searchInput.value.trim();
-  if (!q || state.bundles.length === 0) {
-    dom.searchResults.classList.add('hidden');
-    return;
-  }
+  if (!q || state.bundles.length === 0) { dom.searchResults.classList.add('hidden'); return; }
   const allHits = [];
   for (const b of state.bundles) {
     if (!b.searchIndex) continue;
-    for (const hit of querySearchIndex(b.searchIndex, q)) {
-      allHits.push({ ...hit, bundle: b });
-    }
+    for (const hit of querySearchIndex(b.searchIndex, q)) allHits.push({ ...hit, bundle: b });
   }
   allHits.sort((a, b) => b.score - a.score);
   const top = allHits.slice(0, 8);
@@ -1415,12 +1630,8 @@ dom.searchInput.addEventListener('input', () => {
         dom.searchInput.value = '';
         if (hit.id === 'PRIME.md') {
           openDrawerForSpore(hit.bundle, {
-            '@id': 'PRIME.md',
-            name: 'PRIME.md — Agent Priming Brief',
-            'sporos:role': 'prime',
-            'sporos:cluster': 'root',
-            'sporos:weight': 1.0,
-            'sporos:layer': 'probabilistic',
+            '@id': 'PRIME.md', name: 'PRIME.md — Agent Priming Brief',
+            'sporos:role': 'prime', 'sporos:cluster': 'root', 'sporos:weight': 1.0, 'sporos:layer': 'probabilistic',
           });
         } else {
           focusSpore(hit.id, { bundleId: hit.bundle.bundleId });
@@ -1445,7 +1656,6 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') dom.btnTrailPrev.click();
 });
 
-// Multi-file additive picker & drag-and-drop
 dom.fileInput.addEventListener('change', async (e) => {
   const files = [...(e.target.files || [])];
   if (files.length === 0) return;
@@ -1455,7 +1665,6 @@ dom.fileInput.addEventListener('change', async (e) => {
     const buf = await file.arrayBuffer();
     await addSporosBuffer(buf, file.name, { replace: false });
   }
-  if (state.bundles.length > 1) setView('relations');
   showToast(`Loaded ${files.length} .sporos bundle(s) into workspace`);
   dom.fileInput.value = '';
 });
@@ -1473,8 +1682,7 @@ window.addEventListener('drop', async (e) => {
     const buf = await file.arrayBuffer();
     await addSporosBuffer(buf, file.name, { replace: false });
   }
-  if (state.bundles.length > 1) setView('relations');
-  showToast(`Added ${files.length} .sporos bundle(s) — showing relational bridges`);
+  showToast(`Added ${files.length} .sporos bundle(s) into workspace`);
 });
 
 // Boot: preload bundled genesis.sporos while displaying Title Screen countdown

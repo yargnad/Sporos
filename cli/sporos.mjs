@@ -20,7 +20,7 @@ const STORE_EXTENSIONS = new Set([
 ]);
 
 const VALID_STATES = new Set(['captured', 'scouted', 'hydrated', 'dormant']);
-const VALID_VIEWS = new Set(['spill', 'overworld', 'relations']);
+const VALID_VIEWS = new Set(['spill', 'cards', 'overworld', 'relations']);
 const VALID_ROLES = new Set(['seed', 'brief', 'adr', 'source', 'donor', 'note', 'log']);
 const VALID_RELATIONS = new Set([
   'donorPartFor', 'inspiredBy', 'clarifies', 'contrastsWith',
@@ -612,7 +612,7 @@ function walkDir(rootDir, currentDir = rootDir, result = new Map()) {
   return result;
 }
 
-export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#creator-1', strict = false } = {}) {
+export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#creator-1', strict = false, embedPaths = [] } = {}) {
   if (!fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) {
     throw new Error(`Source directory does not exist: ${sourceDir}`);
   }
@@ -630,6 +630,41 @@ export function packBundle(sourceDir, outFile, { signKeyPath = null, signer = '#
   }
 
   const manifest = JSON.parse(fileMap.get('manifest.json').toString('utf8'));
+
+  // Optional --embed <child.sporos>: capsule linked syllabus units inside links/ (STORE)
+  if (Array.isArray(embedPaths) && embedPaths.length > 0) {
+    if (!Array.isArray(manifest['sporos:linkedBundles'])) {
+      manifest['sporos:linkedBundles'] = [];
+    }
+    for (const childPath of embedPaths) {
+      const childVal = validateBundle(childPath);
+      if (!childVal.valid) {
+        throw new Error(`Refusing to embed invalid child bundle "${childPath}": ${childVal.errors.join('; ')}`);
+      }
+      const childBuf = fs.readFileSync(childPath);
+      const childName = path.basename(childPath);
+      const relLink = `links/${childName}`;
+      fileMap.set(relLink, childBuf);
+
+      const childRoot = (childVal.manifest?.['@graph'] || []).find((n) => n['@id'] === './') || {};
+      const childBundleId = childVal.manifest?.['sporos:bundleId'] || childName.replace(/\.sporos$/i, '');
+      const existing = manifest['sporos:linkedBundles'].find((lb) => lb.bundleId === childBundleId);
+      if (existing) {
+        existing.embeddedPath = relLink;
+        existing.pinnedRootHash = childVal.rootHash;
+      } else {
+        manifest['sporos:linkedBundles'].push({
+          bundleId: childBundleId,
+          name: childRoot.name || childName,
+          pinnedRootHash: childVal.rootHash,
+          embeddedPath: relLink,
+          summary: childRoot.description || '',
+        });
+      }
+    }
+    fileMap.set('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n', 'utf8'));
+  }
+
   const { errors, warnings } = validateManifest(manifest, new Set(fileMap.keys()), { strict });
   if (errors.length > 0) {
     throw new Error(`Manifest validation failed:\n  - ${errors.join('\n  - ')}`);
@@ -1049,7 +1084,7 @@ function printHelp() {
   console.log(`Sporos CLI v0.2 — Zero-dependency .sporos packager, validator & relational graph resolver
 
 Usage:
-  node cli/sporos.mjs pack <sourceDir> <out.sporos> [--sign <priv.pem>] [--signer <#id>] [--strict]
+  node cli/sporos.mjs pack <sourceDir> <out.sporos> [--embed <child.sporos[,...]>] [--sign <priv.pem>] [--signer <#id>] [--strict]
   node cli/sporos.mjs validate <file.sporos> [--strict]
   node cli/sporos.mjs inspect <file.sporos> [--json]
   node cli/sporos.mjs graph <a.sporos> <b.sporos> [...] [--json]
@@ -1074,10 +1109,14 @@ function main() {
       if (!sourceDir || !outFile) {
         throw new Error('Usage: sporos pack <sourceDir> <out.sporos>');
       }
+      const embedPaths = typeof flags.embed === 'string'
+        ? flags.embed.split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
       const res = packBundle(sourceDir, outFile, {
         signKeyPath: flags.sign || null,
         signer: flags.signer || '#creator-1',
         strict: Boolean(flags.strict),
+        embedPaths,
       });
       console.log(`Packed ${res.outFile}`);
       console.log(`  files:     ${res.fileCount}`);

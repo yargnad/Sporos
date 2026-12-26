@@ -37,7 +37,7 @@
     },
     "sporos:defaultView": {
       "type": "string",
-      "enum": ["spill", "overworld", "relations"],
+      "enum": ["spill", "cards", "overworld", "relations"],
       "default": "spill"
     },
     "sporos:parentHash": {

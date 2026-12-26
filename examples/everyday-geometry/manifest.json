@@ -7,7 +7,7 @@
   "sporos:bundleId": "sporos:everyday-geometry",
   "sporos:state": "hydrated",
   "sporos:immutable": true,
-  "sporos:defaultView": "relations",
+  "sporos:defaultView": "cards",
   "sporos:linkedBundles": [
     {
       "bundleId": "sporos:geometry-foundations",
