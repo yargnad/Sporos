@@ -15,7 +15,9 @@ import { SporePhysics } from './physics.js';
 import { OverworldRenderer } from './overworld.js';
 import { RelationsDiagram, resolveWorkspaceBridges, sporeKey } from './relations.js';
 import { CardsView } from './cards.js';
+import { CosmosView } from './cosmos.js';
 
+const glCanvas = document.getElementById('cosmos-gl-canvas');
 const canvas = document.getElementById('tabletop-canvas');
 const ctx = canvas.getContext('2d');
 
@@ -32,7 +34,12 @@ const dom = {
   btnViewSpill: document.getElementById('btn-view-spill'),
   btnViewCards: document.getElementById('btn-view-cards'),
   btnViewOverworld: document.getElementById('btn-view-overworld'),
+  btnViewCosmos: document.getElementById('btn-view-cosmos'),
   btnViewRelations: document.getElementById('btn-view-relations'),
+  cosmosControls: document.getElementById('cosmos-controls'),
+  btnEngineWebgl: document.getElementById('btn-engine-webgl'),
+  btnEngine2d: document.getElementById('btn-engine-2d'),
+  btnCosmosPause: document.getElementById('btn-cosmos-pause'),
   btnTrailPrev: document.getElementById('btn-trail-prev'),
   btnTrailNext: document.getElementById('btn-trail-next'),
   trailLabel: document.getElementById('trail-label'),
@@ -84,6 +91,7 @@ const physics = new SporePhysics();
 const overworld = new OverworldRenderer();
 const relations = new RelationsDiagram();
 const cardsView = new CardsView();
+const cosmos = new CosmosView(glCanvas);
 
 const BUNDLE_COLORS = ['#e5a246', '#5da88c', '#d9774a', '#6ba3be', '#c78d6b'];
 
@@ -223,6 +231,7 @@ function rebuildWorkspace({ switchView = null, startAttract = false, keepCamera 
   relations.build(state.bundles);
   cardsView.buildWorkspace(state.bundles, state.resolved);
   overworld.buildWorkspace(state.bundles, state.resolved);
+  cosmos.buildWorkspace(state.bundles, state.resolved, state.draftSpores);
 
   // Place Horizon Portals in Spore Spill off to the right edge so panning right auto-loads them
   state.spillPortals = state.resolved.unloadedPortals.map((portal, idx) => ({
@@ -391,18 +400,26 @@ async function loadCompanionPortal(portal, { silentFail = false } = {}) {
  */
 function tickPortalAutoLoad(dtMs) {
   if (state.titleVisible || state.attractActive || state.view === 'relations') return;
-  let anchors = [];
-  if (state.view === 'cards') anchors = cardsView.getPortalAnchors();
-  else if (state.view === 'overworld') anchors = overworld.getPortalAnchors();
-  else if (state.view === 'spill') anchors = state.spillPortals;
-
   const padX = Math.min(110, width * 0.1);
   const padY = Math.min(95, height * 0.12);
 
-  for (const a of anchors) {
+  let screenAnchors = [];
+  if (state.view === 'cosmos') {
+    screenAnchors = cosmos.getScreenPortalAnchors();
+  } else {
+    let anchors = [];
+    if (state.view === 'cards') anchors = cardsView.getPortalAnchors();
+    else if (state.view === 'overworld') anchors = overworld.getPortalAnchors();
+    else if (state.view === 'spill') anchors = state.spillPortals;
+    screenAnchors = anchors.map((a) => {
+      const sp = worldToScreen(a.x, a.y);
+      return { bundleId: a.bundleId, portal: a.portal, sx: sp.x, sy: sp.y };
+    });
+  }
+
+  for (const a of screenAnchors) {
     if (state.loadingPortals.has(a.bundleId)) continue;
-    const sp = worldToScreen(a.x, a.y);
-    const inView = sp.x > padX && sp.x < width - padX && sp.y > padY && sp.y < height - padY;
+    const inView = a.sx > padX && a.sx < width - padX && a.sy > padY && a.sy < height - padY;
     const prev = state.portalCharge.get(a.bundleId) || 0;
     if (inView) {
       const next = Math.min(1, prev + dtMs / 650);
@@ -418,12 +435,15 @@ function tickPortalAutoLoad(dtMs) {
 
 function glideToFirstPortal() {
   stopAttractMode();
+  if (state.view === 'cosmos') {
+    if (cosmos.portals[0]) cosmos.flyToPortal(cosmos.portals[0]);
+    return;
+  }
   let anchors = [];
   if (state.view === 'cards') anchors = cardsView.getPortalAnchors();
   else if (state.view === 'overworld') anchors = overworld.getPortalAnchors();
   else if (state.view === 'spill') anchors = state.spillPortals;
   else {
-    // In Schema view, just load the portal directly
     const p = state.resolved.unloadedPortals[0];
     if (p) loadCompanionPortal(p);
     return;
@@ -516,15 +536,37 @@ function updateHoverCard() {
 // ============================================================================
 // View Mode, Trail, Focus & Drawer
 // ============================================================================
+function syncCosmosHud() {
+  dom.cosmosControls.classList.toggle('hidden', state.view !== 'cosmos');
+  dom.btnEngineWebgl.classList.toggle('active', cosmos.engine === 'webgl2');
+  dom.btnEngine2d.classList.toggle('active', cosmos.engine === 'canvas2d');
+  if (!cosmos.webglAvailable) {
+    dom.btnEngineWebgl.disabled = true;
+    dom.btnEngineWebgl.title = 'WebGL2 unavailable on this GPU — using Canvas2D 3D';
+  }
+  dom.btnCosmosPause.textContent = cosmos.paused ? '▶ Orbits' : '⏸ Orbits';
+  dom.btnCosmosPause.classList.toggle('active', cosmos.paused);
+  if (glCanvas) {
+    glCanvas.style.display = (state.view === 'cosmos' && cosmos.engine === 'webgl2') ? 'block' : 'none';
+  }
+  dom.tabletopHint.textContent = state.view === 'cosmos'
+    ? 'Drag to orbit 3D · Shift+Drag to pan · Scroll to zoom · Click planet to fly & read · Press X for X-Ray'
+    : 'Drag spores · Scroll to zoom · Double-click empty space for Whiteboard note · Press X for X-Ray';
+}
+
 function setView(mode, { silent = false, keepCamera = false } = {}) {
   state.view = mode;
   dom.btnViewSpill.classList.toggle('active', mode === 'spill');
   dom.btnViewCards.classList.toggle('active', mode === 'cards');
   dom.btnViewOverworld.classList.toggle('active', mode === 'overworld');
+  dom.btnViewCosmos.classList.toggle('active', mode === 'cosmos');
   dom.btnViewRelations.classList.toggle('active', mode === 'relations');
+  syncCosmosHud();
 
   if (!keepCamera && !state.selectedKey) {
-    if (mode === 'cards') {
+    if (mode === 'cosmos') {
+      cosmos.resetCamera(state.bundles.length);
+    } else if (mode === 'cards') {
       state.camera.targetX = 0;
       state.camera.targetY = 20;
       state.camera.targetZoom = state.bundles.length > 1 ? 0.78 : 0.92;
@@ -587,7 +629,9 @@ function focusSpore(sporeId, { bundleId = null, zoom = 1.05, openCard = true } =
   }
 
   const drawerShift = openCard ? -Math.min(185, width * 0.145) : 0;
-  if (state.view === 'cards') {
+  if (state.view === 'cosmos') {
+    cosmos.flyToBody(key);
+  } else if (state.view === 'cards') {
     const c = cardsView.cardByKey.get(key);
     if (c) {
       const z = Math.min(zoom, 0.96);
@@ -925,6 +969,7 @@ function updateXrayPanel() {
       integrityStatus: active.integrityStatus,
       zipEntries: active.stats,
       loadedWorkspaceCount: state.bundles.length,
+      cosmos3D: cosmos.getTelemetry(),
     }, null, 2);
   } else if (state.xrayTab === 'provenance') {
     const allProv = state.bundles.flatMap((b) => b.provenance.map((p) => ({ bundle: b.bundleId, ...p })));
@@ -1318,7 +1363,9 @@ function loop(now) {
 
   ctx.save();
   ctx.scale(dpr, dpr);
-  if (state.bundles.length > 0 && state.view === 'cards') {
+  if (state.bundles.length > 0 && state.view === 'cosmos') {
+    cosmos.render(ctx, width, height, dpr, state, dtMs * 0.001, now, state.portalCharge);
+  } else if (state.bundles.length > 0 && state.view === 'cards') {
     cardsView.render(ctx, width, height, state.camera, state, now, state.portalCharge);
   } else if (state.bundles.length > 0 && state.view === 'relations') {
     relations.render(ctx, width, height, state.camera, state);
@@ -1354,6 +1401,10 @@ function hitTestSpillPortal(wx, wy) {
   }
   return null;
 }
+
+canvas.addEventListener('contextmenu', (e) => {
+  if (state.view === 'cosmos') e.preventDefault();
+});
 
 canvas.addEventListener('pointerdown', (e) => {
   stopAttractMode();
@@ -1412,10 +1463,15 @@ canvas.addEventListener('pointermove', (e) => {
   if (state.panning) {
     const dx = sx - state.lastPointerPos.x;
     const dy = sy - state.lastPointerPos.y;
-    state.camera.x += dx;
-    state.camera.y += dy;
-    state.camera.targetX = state.camera.x;
-    state.camera.targetY = state.camera.y;
+    if (state.view === 'cosmos') {
+      if (e.shiftKey || e.buttons === 2) cosmos.panBy(dx, dy);
+      else cosmos.orbitBy(dx, dy);
+    } else {
+      state.camera.x += dx;
+      state.camera.y += dy;
+      state.camera.targetX = state.camera.x;
+      state.camera.targetY = state.camera.y;
+    }
     state.lastPointerPos = { x: sx, y: sy };
     return;
   }
@@ -1424,7 +1480,12 @@ canvas.addEventListener('pointermove', (e) => {
   let nextBridge = null;
   let pointerCursor = 'grab';
 
-  if (state.view === 'cards') {
+  if (state.view === 'cosmos') {
+    const bodyHit = cosmos.hitTest(sx, sy);
+    const portalHit = !bodyHit ? cosmos.hitTestPortal(sx, sy) : null;
+    nextKey = (bodyHit && bodyHit.entity) ? bodyHit.key : null;
+    pointerCursor = (bodyHit || portalHit) ? 'pointer' : 'grab';
+  } else if (state.view === 'cards') {
     const cardHit = cardsView.hitTest(w.x, w.y);
     const portalHit = !cardHit ? cardsView.hitTestPortal(w.x, w.y) : null;
     nextKey = cardHit ? cardHit.key : null;
@@ -1486,7 +1547,20 @@ canvas.addEventListener('pointerup', async (e) => {
   if (state.panning) {
     state.panning = false;
     if (!state.pointerMoved) {
-      if (state.view === 'cards') {
+      if (state.view === 'cosmos') {
+        const bodyHit = cosmos.hitTest(sx, sy);
+        if (bodyHit) {
+          if (bodyHit.entity) {
+            focusSpore(bodyHit.id, { bundleId: bodyHit.bundleId });
+          } else if (bodyHit.lead) {
+            showToast(`Outer Belt Lead: ${bodyHit.lead.title} (${bodyHit.lead.spdxLicense || bodyHit.lead.kind})`);
+          }
+          return;
+        }
+        const pHit = cosmos.hitTestPortal(sx, sy);
+        if (pHit) { await loadCompanionPortal(pHit.portal); return; }
+        closeDrawer();
+      } else if (state.view === 'cards') {
         const cardHit = cardsView.hitTest(w.x, w.y);
         if (cardHit) { focusSpore(cardHit.id, { bundleId: cardHit.bundleId }); return; }
         const pHit = cardsView.hitTestPortal(w.x, w.y);
@@ -1524,7 +1598,7 @@ canvas.addEventListener('pointerup', async (e) => {
 });
 
 canvas.addEventListener('dblclick', (e) => {
-  if (state.bundles.length === 0 || state.view === 'relations' || state.view === 'cards') return;
+  if (state.bundles.length === 0 || state.view === 'relations' || state.view === 'cards' || state.view === 'cosmos') return;
   stopAttractMode();
   const rect = canvas.getBoundingClientRect();
   const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
@@ -1535,8 +1609,12 @@ canvas.addEventListener('dblclick', (e) => {
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   stopAttractMode();
-  const factor = e.deltaY < 0 ? 1.12 : 0.89;
-  state.camera.targetZoom = Math.max(0.4, Math.min(2.6, state.camera.targetZoom * factor));
+  if (state.view === 'cosmos') {
+    cosmos.zoomBy(e.deltaY < 0 ? 0.9 : 1.11);
+  } else {
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    state.camera.targetZoom = Math.max(0.4, Math.min(2.6, state.camera.targetZoom * factor));
+  }
 }, { passive: false });
 
 // Toolbar & Keyboard bindings
@@ -1548,7 +1626,24 @@ dom.btnRunAttract.addEventListener('click', () => beginAttractMode());
 dom.btnViewSpill.addEventListener('click', () => { stopAttractMode(); setView('spill'); });
 dom.btnViewCards.addEventListener('click', () => { stopAttractMode(); setView('cards'); });
 dom.btnViewOverworld.addEventListener('click', () => { stopAttractMode(); setView('overworld'); });
+dom.btnViewCosmos.addEventListener('click', () => { stopAttractMode(); setView('cosmos'); });
 dom.btnViewRelations.addEventListener('click', () => { stopAttractMode(); setView('relations'); });
+dom.btnEngineWebgl.addEventListener('click', () => {
+  if (!cosmos.setEngine('webgl2')) {
+    showToast('WebGL2 unavailable on this browser — staying on Canvas2D 3D');
+  }
+  syncCosmosHud();
+  updateXrayPanel();
+});
+dom.btnEngine2d.addEventListener('click', () => {
+  cosmos.setEngine('canvas2d');
+  syncCosmosHud();
+  updateXrayPanel();
+});
+dom.btnCosmosPause.addEventListener('click', () => {
+  cosmos.paused = !cosmos.paused;
+  syncCosmosHud();
+});
 dom.btnRespill.addEventListener('click', () => {
   stopAttractMode();
   closeDrawer();
@@ -1557,6 +1652,8 @@ dom.btnRespill.addEventListener('click', () => {
     relations.build(state.bundles);
   } else if (state.view === 'spill') {
     physics.ejectFromSeed();
+  } else if (state.view === 'cosmos') {
+    cosmos.resetCamera(state.bundles.length);
   }
   setView(state.view);
 });

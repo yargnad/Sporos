@@ -187,13 +187,15 @@ Every `.sporos` MUST include a concise `PRIME.md` at the archive root structured
 
 ---
 
-## 6. Visual Surfaces, Overworld Theming & Attract Mode
+## 6. Visual Surfaces, Overworld Theming, 3D Cosmos & Attract Mode
 
-### Three View Modes
+### Five View Modes
 
-- **Spore Spill (PixelSense Mode):** High-contrast tactile dark surface. Opening one or more `.sporos` files drops each bundle's central seed as a constellation via 2D force-directed physics (`sporos:weight` controls radial gravity; `sporos:relations` creates spring tethers; cross-bundle foreign keys draw arched mycelial bridges between constellations or portal nodes).
-- **Relations (Data Dictionary & Relationship Map):** Inspired by SQL Server Management Studio (SSMS) Database Diagrams. Each loaded `.sporos` renders as a draggable schema/dictionary card listing every concept row with `PK` (referenced by peers) and `FK` (references another `.sporos`) indicators, connected by crisp cross-bundle curves that highlight transitive knowledge chains and **Transmutation Callouts** (showing how abstract concepts apply directly in everyday life).
-- **16-Bit Overworld Mode:** Deterministic 4-bit bitmask auto-tiler renders `sporos:cluster` biomes as islands using `theme/tileset.png` over parallax layers (`theme/parallax_bg.png`) with crisp nearest-neighbor pixel scaling (`image-rendering: pixelated`). Spores appear as clickable `32x32` landmarks linked by a dotted Guided Trail (`sporos:trailOrder`) and fainter cross-cutting conceptual paths.
+- **Spore Spill (PixelSense Mode):** High-contrast tactile dark surface. Opening one or more `.sporos` files drops each bundle's central seed as a constellation via 2D force-directed physics (`sporos:weight` controls radial gravity; `sporos:relations` creates spring tethers; cross-bundle foreign keys draw arched mycelial bridges between constellations or lazy-loading horizon portals).
+- **Collectible Cards (`cards` — Pokémon / MTG Style):** Renders every spore as a tactile character/item knowledge card with Power/Weight orb, topic artwork, category type line, facts, `⚡ TRANSMUTES` abilities, energy arcs between decks, and Sealed Booster Pack portals.
+- **16-Bit Overworld (`overworld`):** Deterministic 4-bit bitmask auto-tiler renders `sporos:cluster` biomes as islands using baked `theme/` PNGs (or a crisp procedural 16-bit fallback) with animated stepping-stone ocean bridges across linked archipelagos and Fog-of-War Warp Islands.
+- **3D Cosmos (`cosmos` — Astronomical Orrery):** Rotatable 3D space map mapping each `.sporos` bundle to a solar system (`seed` = radiant Star, high-weight spores = Planets with Saturn-style rings for `PK` core concepts, supporting spores = Moons, `leads.json` & Whiteboard drafts = outer-belt Asteroids, unloaded linked syllabi = Nebula Wormholes, and cross-bundle bridges = glowing 3D warp lanes). Supports both **WebGL2** hardware shaders and a zero-WebGL **Canvas2D Projected 3D** renderer toggleable live.
+- **Schema (`relations` — Optional SQL Data Dictionary):** Power-user view inspired by SQL Server Management Studio Database Diagrams, displaying draggable bundle schema cards with `PK`/`FK` rows and cross-bundle foreign-key connectors.
 
 ### X-Ray Mode ("View Source")
 

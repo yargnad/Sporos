@@ -20,7 +20,7 @@ const STORE_EXTENSIONS = new Set([
 ]);
 
 const VALID_STATES = new Set(['captured', 'scouted', 'hydrated', 'dormant']);
-const VALID_VIEWS = new Set(['spill', 'cards', 'overworld', 'relations']);
+const VALID_VIEWS = new Set(['spill', 'cards', 'overworld', 'cosmos', 'relations']);
 const VALID_ROLES = new Set(['seed', 'brief', 'adr', 'source', 'donor', 'note', 'log']);
 const VALID_RELATIONS = new Set([
   'donorPartFor', 'inspiredBy', 'clarifies', 'contrastsWith',
