@@ -32,6 +32,25 @@ export class CardsView {
     this.decks = [];
     this.portals = [];
     this.bridges = [];
+    this.topZ = 1;
+  }
+
+  bringToFront(key) {
+    const card = this.cardByKey.get(key);
+    if (card) {
+      card.zOrder = ++this.topZ;
+    }
+  }
+
+  getOrderedCards(state = {}) {
+    const sel = state?.selectedKey || null;
+    const hov = state?.hoveredKey || null;
+    return [...this.cards].sort((a, b) => {
+      const aPri = a.key === sel ? 2 : (a.key === hov ? 1 : 0);
+      const bPri = b.key === sel ? 2 : (b.key === hov ? 1 : 0);
+      if (aPri !== bPri) return aPri - bPri;
+      return (a.zOrder || 0) - (b.zOrder || 0);
+    });
   }
 
   buildWorkspace(bundles, resolved) {
@@ -40,23 +59,30 @@ export class CardsView {
     this.decks = [];
     this.portals = [];
     this.bridges = resolved?.bridges || [];
+    this.topZ = 1;
 
     const referencedKeys = resolved?.referencedKeys || new Set();
     const foreignKeys = resolved?.foreignKeys || new Set();
 
-    // Arrange each .sporos bundle as a neat horizontal deck band (stacked vertically for multi-bundle)
-    // so cross-bundle glowing arcs connect directly from top deck cards to bottom deck cards!
-    const deckCount = bundles.length;
-    const deckSpacingY = CARD_H + 112;
-    const startY = -((deckCount - 1) * deckSpacingY) / 2 - CARD_H / 2 + 12;
-
-    bundles.forEach((bundle, bIdx) => {
+    // Measure every deck's exact height first so multi-row bundles (like Genesis)
+    // NEVER overlap subsequent decks when multiple .sporos files are open!
+    const DECK_GAP_Y = 118;
+    const deckPlans = bundles.map((bundle) => {
       const spores = bundle.spores;
       const cols = spores.length <= 6 ? spores.length : Math.min(5, Math.ceil(spores.length / 2));
-      const rows = Math.ceil(spores.length / cols);
+      const rows = Math.max(1, Math.ceil(spores.length / cols));
       const deckW = cols * CARD_W + Math.max(0, cols - 1) * GAP_X;
+      const deckH = rows * CARD_H + Math.max(0, rows - 1) * GAP_Y;
+      return { bundle, spores, cols, rows, deckW, deckH };
+    });
+
+    const totalH = deckPlans.reduce((sum, p) => sum + p.deckH, 0) + Math.max(0, deckPlans.length - 1) * DECK_GAP_Y;
+    let cursorY = -totalH / 2 + 16;
+
+    deckPlans.forEach((plan, bIdx) => {
+      const { bundle, spores, cols, deckW, deckH } = plan;
       const baseX = -deckW / 2;
-      const baseY = startY + bIdx * (rows > 1 ? deckSpacingY + CARD_H * 0.85 : deckSpacingY);
+      const baseY = cursorY;
       const clusterMeta = bundle.manifest['sporos:clusters'] || {};
       const setCode = (bundle.bundleId || 'SPR').replace(/^sporos:/, '').slice(0, 4).toUpperCase();
 
@@ -117,10 +143,13 @@ export class CardsView {
           y: cy,
           w: CARD_W,
           h: CARD_H,
+          zOrder: ++this.topZ,
         };
         this.cards.push(card);
         this.cardByKey.set(key, card);
       });
+
+      cursorY += deckH + DECK_GAP_Y;
     });
 
     // Place a Sealed Booster Pack Portal Card off to the right edge for each unloaded linked syllabus!
@@ -165,7 +194,7 @@ export class CardsView {
     ctx.translate(width / 2 + camera.x, height / 2 + camera.y);
     ctx.scale(camera.zoom, camera.zoom);
 
-    const activeKey = state.hoveredKey || state.selectedKey || null;
+    const activeKey = state.selectedKey || state.hoveredKey || null;
     const connectedKeys = new Set();
     const hiBridges = new Set();
     if (activeKey) {
@@ -201,9 +230,10 @@ export class CardsView {
       if (!toCard && !portalCard) continue;
 
       const isHi = hiBridges.has(br.id);
-      const p0 = { x: fromCard.x + fromCard.w / 2, y: fromCard.y + fromCard.h };
+      const fromAbove = !toCard || fromCard.y <= toCard.y;
+      const p0 = { x: fromCard.x + fromCard.w / 2, y: fromAbove ? fromCard.y + fromCard.h : fromCard.y };
       const p3 = toCard
-        ? { x: toCard.x + toCard.w / 2, y: toCard.y }
+        ? { x: toCard.x + toCard.w / 2, y: fromAbove ? toCard.y : toCard.y + toCard.h }
         : { x: portalCard.x, y: portalCard.y + portalCard.h / 2 };
 
       // If same row (portal to right), exit from right edge of card
@@ -235,8 +265,9 @@ export class CardsView {
       ctx.restore();
     }
 
-    // 3. Collectible Knowledge Cards
-    for (const card of this.cards) {
+    // 3. Collectible Knowledge Cards (drawn in dynamic z-order so clicked/focused card ALWAYS renders on top!)
+    const orderedCards = this.getOrderedCards(state);
+    for (const card of orderedCards) {
       const isSelected = state.selectedKey === card.key;
       const isHovered = state.hoveredKey === card.key;
       const isConnected = connectedKeys.has(card.key);
@@ -254,19 +285,27 @@ export class CardsView {
   }
 
   drawKnowledgeCard(ctx, card, { isSelected, isHovered, isConnected, dimmed, timeMs, xray }) {
-    const lift = isHovered ? -8 : (isSelected ? -5 : 0);
+    const lift = isSelected ? -10 : (isHovered ? -7 : 0);
+    const scale = isSelected ? 1.08 : (isHovered ? 1.03 : 1.0);
     const x = card.x;
     const y = card.y + lift;
     const w = card.w;
     const h = card.h;
 
     ctx.save();
+    if (scale !== 1.0) {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+      ctx.translate(-cx, -cy);
+    }
     if (dimmed) ctx.globalAlpha = 0.34;
 
-    // Card drop shadow
-    ctx.shadowColor = isSelected || isHovered ? 'rgba(229, 162, 70, 0.28)' : 'rgba(0, 0, 0, 0.58)';
-    ctx.shadowBlur = isHovered || isSelected ? 24 : 14;
-    ctx.shadowOffsetY = isHovered ? 14 : 8;
+    // Card drop shadow + elevated focus halo
+    ctx.shadowColor = isSelected ? 'rgba(229, 162, 70, 0.48)' : (isHovered ? 'rgba(229, 162, 70, 0.28)' : 'rgba(0, 0, 0, 0.58)');
+    ctx.shadowBlur = isSelected ? 34 : (isHovered ? 24 : 14);
+    ctx.shadowOffsetY = isSelected ? 16 : (isHovered ? 12 : 8);
 
     // Outer card shell
     ctx.fillStyle = card.style.bg;
@@ -466,10 +505,12 @@ export class CardsView {
     ctx.restore();
   }
 
-  hitTest(worldX, worldY) {
-    for (let i = this.cards.length - 1; i >= 0; i--) {
-      const c = this.cards[i];
-      if (worldX >= c.x && worldX <= c.x + c.w && worldY >= c.y - 10 && worldY <= c.y + c.h) {
+  hitTest(worldX, worldY, state = null) {
+    const ordered = this.getOrderedCards(state || {});
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const c = ordered[i];
+      const pad = state?.selectedKey === c.key ? 12 : 4;
+      if (worldX >= c.x - pad && worldX <= c.x + c.w + pad && worldY >= c.y - 12 - pad && worldY <= c.y + c.h + pad) {
         return c;
       }
     }

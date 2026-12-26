@@ -960,6 +960,15 @@ export class CosmosView {
     this.cam.targetTz = 0;
   }
 
+  flyToSystem(bundleId) {
+    const sys = this.systems.find((s) => s.bundleId === bundleId);
+    if (!sys) return;
+    this.cam.targetTx = sys.cx;
+    this.cam.targetTy = sys.cy;
+    this.cam.targetTz = sys.cz;
+    this.cam.targetDist = 520;
+  }
+
   flyToBody(key) {
     const b = this.bodyByKey.get(key);
     if (!b) return;
@@ -978,21 +987,34 @@ export class CosmosView {
   }
 
   orbitBy(dx, dy) {
-    this.cam.targetYaw -= dx * 0.0065;
-    this.cam.targetPitch = Math.max(-1.35, Math.min(1.35, this.cam.targetPitch + dy * 0.006));
+    this.cam.targetYaw -= dx * 0.0046;
+    this.cam.targetPitch = Math.max(-1.35, Math.min(1.35, this.cam.targetPitch + dy * 0.0044));
   }
 
   panBy(dx, dy) {
-    const scale = this.cam.dist * 0.0014;
+    // True camera-plane panning (accounts for both yaw & pitch so you can freely
+    // leave the origin and glide to any vector point or star system in 3D space)
+    const scale = Math.max(0.35, this.cam.dist * 0.00145);
     const cosY = Math.cos(this.cam.yaw);
     const sinY = Math.sin(this.cam.yaw);
-    this.cam.targetTx += (-dx * cosY) * scale;
-    this.cam.targetTz += (dx * sinY) * scale;
-    this.cam.targetTy += dy * scale;
+    const cosP = Math.cos(this.cam.pitch);
+    const sinP = Math.sin(this.cam.pitch);
+
+    // Camera Right vector = (cosY, 0, -sinY)
+    const rx = cosY;
+    const rz = -sinY;
+    // Camera Up vector = (-sinY * sinP, cosP, -cosY * sinP)
+    const ux = -sinY * sinP;
+    const uy = cosP;
+    const uz = -cosY * sinP;
+
+    this.cam.targetTx += (-dx * rx + dy * ux) * scale;
+    this.cam.targetTy += (dy * uy) * scale;
+    this.cam.targetTz += (-dx * rz + dy * uz) * scale;
   }
 
   zoomBy(factor) {
-    this.cam.targetDist = Math.max(150, Math.min(1900, this.cam.targetDist * factor));
+    this.cam.targetDist = Math.max(140, Math.min(2200, this.cam.targetDist * factor));
   }
 
   stepOrbits(dtSec, hoveredKey) {
@@ -1414,8 +1436,21 @@ export class CosmosView {
     ctx.restore();
   }
 
-  hitTest(sx, sy) {
-    // Check nearest-to-camera bodies first
+  hitTest(sx, sy, lockedKey = null) {
+    // Sticky hover lock: if the pointer is already hovering a planet/star and
+    // stays within its hit radius (+hysteresis), keep focus locked onto it so
+    // passing planets in front or behind can NEVER steal focus!
+    if (lockedKey) {
+      const locked = this.projectedCache.get(lockedKey);
+      if (locked && locked.visible) {
+        const lockR = Math.max(20, locked.sr + 10);
+        if (Math.hypot(sx - locked.sx, sy - locked.sy) <= lockR) {
+          return locked.body;
+        }
+      }
+    }
+
+    // Otherwise check nearest-to-camera bodies first
     const hits = [];
     for (const entry of this.projectedCache.values()) {
       if (!entry.visible) continue;

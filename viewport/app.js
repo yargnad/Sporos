@@ -42,6 +42,8 @@ const dom = {
   cosmosControls: document.getElementById('cosmos-controls'),
   btnEngineWebgl: document.getElementById('btn-engine-webgl'),
   btnEngine2d: document.getElementById('btn-engine-2d'),
+  btnCosmosOrbit: document.getElementById('btn-cosmos-orbit'),
+  btnCosmosPan: document.getElementById('btn-cosmos-pan'),
   btnCosmosPause: document.getElementById('btn-cosmos-pause'),
   btnTrailPrev: document.getElementById('btn-trail-prev'),
   btnTrailNext: document.getElementById('btn-trail-next'),
@@ -133,6 +135,7 @@ const state = {
   portalCharge: new Map(),
   loadingPortals: new Set(),
   view: 'spill',
+  cosmosDragMode: 'orbit', // 'orbit' | 'pan'
   xray: false,
   xrayTab: 'node',
   selectedKey: null,
@@ -403,6 +406,15 @@ function renderWorkspaceDock() {
       updateTrailLabel();
       renderWorkspaceDock();
       updateXrayPanel();
+      if (state.view === 'cosmos') {
+        cosmos.flyToSystem(b.bundleId);
+      } else if (state.view === 'cards') {
+        const deck = cardsView.decks.find((d) => d.bundleId === b.bundleId);
+        if (deck) {
+          state.camera.targetX = 0;
+          state.camera.targetY = -(deck.y + 150) * state.camera.targetZoom;
+        }
+      }
     });
 
     if (state.bundles.length > 1) {
@@ -630,6 +642,8 @@ function syncCosmosHud() {
   dom.cosmosControls.classList.toggle('hidden', state.view !== 'cosmos');
   dom.btnEngineWebgl.classList.toggle('active', cosmos.engine === 'webgl2');
   dom.btnEngine2d.classList.toggle('active', cosmos.engine === 'canvas2d');
+  dom.btnCosmosOrbit.classList.toggle('active', state.cosmosDragMode === 'orbit');
+  dom.btnCosmosPan.classList.toggle('active', state.cosmosDragMode === 'pan');
   if (!cosmos.webglAvailable) {
     dom.btnEngineWebgl.disabled = true;
     dom.btnEngineWebgl.title = 'WebGL2 unavailable on this GPU — using Canvas2D 3D';
@@ -640,8 +654,8 @@ function syncCosmosHud() {
     glCanvas.style.display = (state.view === 'cosmos' && cosmos.engine === 'webgl2') ? 'block' : 'none';
   }
   dom.tabletopHint.textContent = state.view === 'cosmos'
-    ? 'Drag to orbit 3D · Shift+Drag to pan · Scroll to zoom · Click planet to fly & read · Press X for X-Ray'
-    : 'Drag spores · Scroll to zoom · Double-click empty space for Whiteboard note · Press X for X-Ray';
+    ? 'Drag to Orbit (or switch to Pan) · Two-finger scroll / WASD to Pan 3D · Pinch to Zoom · Click star/planet to fly'
+    : 'Drag or two-finger scroll to pan · Pinch to zoom · Double-click empty space for Whiteboard note · Press X for X-Ray';
 }
 
 function setView(mode, { silent = false, keepCamera = false } = {}) {
@@ -659,7 +673,7 @@ function setView(mode, { silent = false, keepCamera = false } = {}) {
     } else if (mode === 'cards') {
       state.camera.targetX = 0;
       state.camera.targetY = 20;
-      state.camera.targetZoom = state.bundles.length > 1 ? 0.78 : 0.92;
+      state.camera.targetZoom = state.bundles.length > 1 ? 0.72 : 0.92;
     } else if (mode === 'overworld') {
       state.camera.targetX = 0;
       state.camera.targetY = 6;
@@ -711,6 +725,7 @@ function focusSpore(sporeId, { bundleId = null, zoom = 1.05, openCard = true } =
   state.selectedKey = key;
   state.selectedBridgeId = null;
   dom.hoverCard.classList.add('hidden');
+  cardsView.bringToFront(key);
 
   const tIdx = state.trailNodes.findIndex((t) => t.bundleId === targetBundle.bundleId && t.entity['@id'] === sporeId);
   if (tIdx >= 0) {
@@ -718,13 +733,13 @@ function focusSpore(sporeId, { bundleId = null, zoom = 1.05, openCard = true } =
     updateTrailLabel();
   }
 
-  const drawerShift = openCard ? -Math.min(185, width * 0.145) : 0;
+  const drawerShift = openCard ? -Math.min(220, width * 0.175) : 0;
   if (state.view === 'cosmos') {
     cosmos.flyToBody(key);
   } else if (state.view === 'cards') {
     const c = cardsView.cardByKey.get(key);
     if (c) {
-      const z = Math.min(zoom, 0.96);
+      const z = openCard ? Math.max(1.16, Math.min(zoom, 1.24)) : Math.min(zoom, 1.0);
       state.camera.targetZoom = z;
       state.camera.targetX = -(c.x + c.w / 2) * z + drawerShift;
       state.camera.targetY = -(c.y + c.h / 2) * z;
@@ -1815,7 +1830,8 @@ canvas.addEventListener('pointermove', (e) => {
     const dx = sx - state.lastPointerPos.x;
     const dy = sy - state.lastPointerPos.y;
     if (state.view === 'cosmos') {
-      if (e.shiftKey || e.buttons === 2) cosmos.panBy(dx, dy);
+      const usePan = state.cosmosDragMode === 'pan' || e.shiftKey || e.buttons === 2 || e.buttons === 4;
+      if (usePan) cosmos.panBy(dx, dy);
       else cosmos.orbitBy(dx, dy);
     } else {
       state.camera.x += dx;
@@ -1832,12 +1848,12 @@ canvas.addEventListener('pointermove', (e) => {
   let pointerCursor = 'grab';
 
   if (state.view === 'cosmos') {
-    const bodyHit = cosmos.hitTest(sx, sy);
+    const bodyHit = cosmos.hitTest(sx, sy, state.hoveredKey);
     const portalHit = !bodyHit ? cosmos.hitTestPortal(sx, sy) : null;
     nextKey = (bodyHit && bodyHit.entity) ? bodyHit.key : null;
-    pointerCursor = (bodyHit || portalHit) ? 'pointer' : 'grab';
+    pointerCursor = (bodyHit || portalHit) ? 'pointer' : (state.cosmosDragMode === 'pan' ? 'move' : 'grab');
   } else if (state.view === 'cards') {
-    const cardHit = cardsView.hitTest(w.x, w.y);
+    const cardHit = cardsView.hitTest(w.x, w.y, state);
     const portalHit = !cardHit ? cardsView.hitTestPortal(w.x, w.y) : null;
     nextKey = cardHit ? cardHit.key : null;
     pointerCursor = (cardHit || portalHit) ? 'pointer' : 'grab';
@@ -1899,7 +1915,7 @@ canvas.addEventListener('pointerup', async (e) => {
     state.panning = false;
     if (!state.pointerMoved) {
       if (state.view === 'cosmos') {
-        const bodyHit = cosmos.hitTest(sx, sy);
+        const bodyHit = cosmos.hitTest(sx, sy, state.hoveredKey);
         if (bodyHit) {
           if (bodyHit.entity) {
             focusSpore(bodyHit.id, { bundleId: bodyHit.bundleId });
@@ -1912,7 +1928,7 @@ canvas.addEventListener('pointerup', async (e) => {
         if (pHit) { await loadCompanionPortal(pHit.portal); return; }
         closeDrawer();
       } else if (state.view === 'cards') {
-        const cardHit = cardsView.hitTest(w.x, w.y);
+        const cardHit = cardsView.hitTest(w.x, w.y, state);
         if (cardHit) { focusSpore(cardHit.id, { bundleId: cardHit.bundleId }); return; }
         const pHit = cardsView.hitTestPortal(w.x, w.y);
         if (pHit) { await loadCompanionPortal(pHit.portal); return; }
@@ -1959,12 +1975,40 @@ canvas.addEventListener('dblclick', (e) => {
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  const modeScale = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 320 : 1);
+  const dx = e.deltaX * modeScale;
+  const dy = e.deltaY * modeScale;
+
+  // Deadzone: ignore tiny sub-pixel trackpad brush noise on MacBook Pro trackpads
+  if (Math.hypot(dx, dy) < 1.2) return;
   stopAttractMode();
-  if (state.view === 'cosmos') {
-    cosmos.zoomBy(e.deltaY < 0 ? 0.9 : 1.11);
+
+  // Distinguish macOS trackpad pinch (ctrlKey === true) & discrete mouse wheel
+  // from smooth two-finger trackpad scroll (which pans smoothly like Figma / Maps!)
+  const isPinch = e.ctrlKey || e.metaKey;
+  const isDiscreteMouseWheel =
+    !isPinch &&
+    (e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 48 && Math.abs(dy % 1) < 0.001));
+
+  if (isPinch || isDiscreteMouseWheel) {
+    const clamped = Math.max(-75, Math.min(75, dy));
+    const speed = isPinch ? 0.0072 : 0.0018;
+    if (state.view === 'cosmos') {
+      cosmos.zoomBy(Math.exp(clamped * speed));
+    } else {
+      const factor = Math.exp(-clamped * speed);
+      state.camera.targetZoom = Math.max(0.38, Math.min(2.6, state.camera.targetZoom * factor));
+    }
   } else {
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    state.camera.targetZoom = Math.max(0.4, Math.min(2.6, state.camera.targetZoom * factor));
+    // Smooth two-finger trackpad pan across 2D or 3D space (never triggers wild zoom!)
+    const panX = Math.max(-65, Math.min(65, dx));
+    const panY = Math.max(-65, Math.min(65, dy));
+    if (state.view === 'cosmos') {
+      cosmos.panBy(-panX * 0.72, -panY * 0.72);
+    } else {
+      state.camera.targetX -= panX * 0.85;
+      state.camera.targetY -= panY * 0.85;
+    }
   }
 }, { passive: false });
 
@@ -1990,6 +2034,16 @@ dom.btnEngine2d.addEventListener('click', () => {
   cosmos.setEngine('canvas2d');
   syncCosmosHud();
   updateXrayPanel();
+});
+dom.btnCosmosOrbit.addEventListener('click', () => {
+  state.cosmosDragMode = 'orbit';
+  syncCosmosHud();
+  showToast('3D Drag Mode: Orbit (two-finger scroll, Shift+Drag, or WASD pans freely)');
+});
+dom.btnCosmosPan.addEventListener('click', () => {
+  state.cosmosDragMode = 'pan';
+  syncCosmosHud();
+  showToast('3D Drag Mode: Free Pan — drag to fly between star systems');
 });
 dom.btnCosmosPause.addEventListener('click', () => {
   cosmos.paused = !cosmos.paused;
@@ -2103,12 +2157,19 @@ document.addEventListener('click', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
   if (state.attractActive) { stopAttractMode(); return; }
-  if (e.key === 'x' || e.key === 'X') setXray(!state.xray);
+  const k = e.key.toLowerCase();
+  if (k === 'x') setXray(!state.xray);
   else if (e.key === 'Escape') { closeDrawer(); closeWhiteboard(); }
   else if (e.key === 'ArrowRight') dom.btnTrailNext.click();
   else if (e.key === 'ArrowLeft') dom.btnTrailPrev.click();
+  else if (state.view === 'cosmos') {
+    if (k === 'w') cosmos.panBy(0, 48);
+    else if (k === 's') cosmos.panBy(0, -48);
+    else if (k === 'a') cosmos.panBy(48, 0);
+    else if (k === 'd') cosmos.panBy(-48, 0);
+  }
 });
 
 dom.fileInput.addEventListener('change', async (e) => {
