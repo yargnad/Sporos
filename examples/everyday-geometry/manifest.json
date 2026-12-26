@@ -1,0 +1,190 @@
+{
+  "@context": [
+    "https://w3id.org/ro/crate/1.1/context",
+    { "sporos": "https://sporos.org/ns/v0.1#" }
+  ],
+  "sporos:specVersion": "0.2",
+  "sporos:bundleId": "sporos:everyday-geometry",
+  "sporos:state": "hydrated",
+  "sporos:immutable": true,
+  "sporos:defaultView": "relations",
+  "sporos:linkedBundles": [
+    {
+      "bundleId": "sporos:geometry-foundations",
+      "name": "Geometry Foundations",
+      "pinnedRootHash": "sha256:2a31bf9fdb1b390e64311003cd7a4537487c1852ce7215e296067d8a237d660c",
+      "suggestedFile": "geometry-foundations.sporos",
+      "summary": "Core spatial theorems (Pythagoras, trigonometry, πr², 2D vectors, radians) referenced across everyday trades and engineering."
+    }
+  ],
+  "sporos:clusters": {
+    "building": {
+      "label": "Trades & Shelter",
+      "color": "#d9774a",
+      "description": "Carpentry, roof framing, solar arrays, and accessible ramps."
+    },
+    "daily-life": {
+      "label": "Daily Craft & Sound",
+      "color": "#e5a246",
+      "description": "Smart purchasing, garden design, safe rigging, and synth sound."
+    }
+  },
+  "@graph": [
+    {
+      "@id": "./",
+      "@type": "Dataset",
+      "name": "Everyday Geometry in Action",
+      "description": "Real-world carpentry, solar energy, accessibility, food economics, and music synthesis—linked via foreign keys directly to Geometry Foundations.",
+      "datePublished": "2026-12-26",
+      "license": "https://spdx.org/licenses/MIT",
+      "author": { "@id": "#creator-yargnad" },
+      "hasPart": [
+        { "@id": "seed/00_seed.md" },
+        { "@id": "corpus/roof_framing_and_stairs.md" },
+        { "@id": "corpus/solar_panel_tilt.md" },
+        { "@id": "corpus/pizza_and_garden_beds.md" },
+        { "@id": "corpus/ramps_and_rigging.md" },
+        { "@id": "corpus/synth_waves_and_audio.md" }
+      ]
+    },
+    {
+      "@id": "#creator-yargnad",
+      "@type": "Person",
+      "name": "yargnad"
+    },
+    {
+      "@id": "seed/00_seed.md",
+      "@type": "CreativeWork",
+      "name": "When Will I Ever Use Geometry?",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "seed",
+      "sporos:weight": 1.0,
+      "sporos:cluster": "building",
+      "sporos:trailOrder": 1,
+      "sporos:layer": "human",
+      "sporos:summary": "Every concept in this bundle connects via a live foreign key to the exact geometry theorem powering it in daily life."
+    },
+    {
+      "@id": "corpus/roof_framing_and_stairs.md",
+      "@type": "TechArticle",
+      "name": "Roof Rafters & 3-4-5 Framing",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.92,
+      "sporos:cluster": "building",
+      "sporos:trailOrder": 2,
+      "sporos:layer": "human",
+      "sporos:summary": "Carpenters use 3-4-5 triangles to square walls and a² + b² = c² to cut exact roof rafters and stair stringers before lifting a board.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "seed/00_seed.md", "strength": 0.8, "label": "building shelter" },
+        {
+          "type": "appliesInRealWorld",
+          "targetBundle": "sporos:geometry-foundations",
+          "target": "corpus/right_triangles_pythagoras.md",
+          "strength": 0.96,
+          "label": "cuts exact rafter lengths & squares walls",
+          "transmutation": "Abstract a² + b² = c² → measuring 3 ft × 4 ft × 5 ft to square a deck corner and calculating exact roof rafter cuts with zero wasted lumber."
+        }
+      ]
+    },
+    {
+      "@id": "corpus/solar_panel_tilt.md",
+      "@type": "TechArticle",
+      "name": "Seasonal Solar Panel Tilt",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.89,
+      "sporos:cluster": "building",
+      "sporos:trailOrder": 3,
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Tilting a solar panel toward the winter sun uses cosine projection to capture up to 30% more clean electricity.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "corpus/roof_framing_and_stairs.md", "strength": 0.65, "label": "mounted on roof pitch" },
+        {
+          "type": "transmutes",
+          "targetBundle": "sporos:geometry-foundations",
+          "target": "corpus/trigonometry_angles.md",
+          "strength": 0.94,
+          "label": "maximizes winter wattage via cos(θ)",
+          "transmutation": "Abstract cos(θ) projection → angling rooftop solar arrays perpendicular to low winter sun to harvest up to 30% more power."
+        }
+      ]
+    },
+    {
+      "@id": "corpus/pizza_and_garden_beds.md",
+      "@type": "DigitalDocument",
+      "name": "Pizza Value & Raised Garden Beds",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.84,
+      "sporos:cluster": "daily-life",
+      "sporos:trailOrder": 4,
+      "sporos:layer": "human",
+      "sporos:summary": "One 18-inch pizza beats two 12-inch pizzas in total food—and circular planters maximize growing area per foot of lumber.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "seed/00_seed.md", "strength": 0.72, "label": "everyday value" },
+        {
+          "type": "appliesInRealWorld",
+          "targetBundle": "sporos:geometry-foundations",
+          "target": "corpus/area_circles_packing.md",
+          "strength": 0.93,
+          "label": "reveals hidden 2.25× area jump",
+          "transmutation": "Abstract πr² scaling → realizing one 18-inch pizza (254 in²) has more food than two 12-inch pizzas combined (226 in²)."
+        }
+      ]
+    },
+    {
+      "@id": "corpus/ramps_and_rigging.md",
+      "@type": "TechArticle",
+      "name": "ADA Ramps & Hammock Tension",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.87,
+      "sporos:cluster": "building",
+      "sporos:trailOrder": 5,
+      "sporos:layer": "deterministic",
+      "sporos:summary": "1:12 wheelchair ramp ratios ensure safe climbing, while shallow hammock hang angles silently multiply rope load by 5×.",
+      "sporos:relations": [
+        {
+          "type": "appliesInRealWorld",
+          "targetBundle": "sporos:geometry-foundations",
+          "target": "corpus/right_triangles_pythagoras.md",
+          "strength": 0.84,
+          "label": "sets safe 1:12 ADA ramp length",
+          "transmutation": "Abstract rise/run slope → knowing a 2-foot porch drop needs a 24-foot accessible ramp so wheelchairs never tip backward."
+        },
+        {
+          "type": "transmutes",
+          "targetBundle": "sporos:geometry-foundations",
+          "target": "corpus/vectors_and_forces.md",
+          "strength": 0.95,
+          "label": "prevents snapped hammock & rigging lines",
+          "transmutation": "Abstract vector force splitting T = W / (2 sin θ) → hanging a hammock at 30° instead of taut flat keeps tree straps from snapping under 1,000+ lbs of tension."
+        }
+      ]
+    },
+    {
+      "@id": "corpus/synth_waves_and_audio.md",
+      "@type": "TechArticle",
+      "name": "Synth Oscillators & Sound Phase",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.86,
+      "sporos:cluster": "daily-life",
+      "sporos:trailOrder": 6,
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Every bassline and synth lead begins as a spinning angle on the unit circle converted into speaker cone motion.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "seed/00_seed.md", "strength": 0.7, "label": "music & DSP" },
+        {
+          "type": "transmutes",
+          "targetBundle": "sporos:geometry-foundations",
+          "target": "corpus/waves_radians_rotation.md",
+          "strength": 0.94,
+          "label": "turns radians into musical pitch & chords",
+          "transmutation": "Abstract unit-circle sin(ωt) → stepping a phase accumulator at 440 full circles per second to synthesize concert A on a speaker."
+        }
+      ]
+    }
+  ]
+}

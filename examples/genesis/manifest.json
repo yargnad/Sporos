@@ -3,10 +3,20 @@
     "https://w3id.org/ro/crate/1.1/context",
     { "sporos": "https://sporos.org/ns/v0.1#" }
   ],
-  "sporos:specVersion": "0.1",
+  "sporos:specVersion": "0.2",
+  "sporos:bundleId": "sporos:genesis",
   "sporos:state": "hydrated",
   "sporos:immutable": true,
   "sporos:defaultView": "spill",
+  "sporos:linkedBundles": [
+    {
+      "bundleId": "sporos:geometry-foundations",
+      "name": "Geometry Foundations",
+      "pinnedRootHash": "sha256:2a31bf9fdb1b390e64311003cd7a4537487c1852ce7215e296067d8a237d660c",
+      "suggestedFile": "geometry-foundations.sporos",
+      "summary": "Core 2D vectors and spatial geometry powering Sporos Reader's force-directed physics engine."
+    }
+  ],
   "sporos:clusters": {
     "origin": {
       "label": "Origin Seed",
@@ -186,7 +196,15 @@
       "sporos:summary": "Bringing back 'View Source' for the AI era: inspect live JSON-LD nodes, physics force vectors, and the hard line between deterministic code and probabilistic AI.",
       "sporos:relations": [
         { "type": "clarifies", "target": "corpus/build_log_human_ai.md", "strength": 0.85, "label": "auditable AI provenance" },
-        { "type": "buildsOn", "target": "corpus/adr_02_ro_crate_and_kiwix.md", "strength": 0.72, "label": "RO-Crate CreateAction runs" }
+        { "type": "buildsOn", "target": "corpus/adr_02_ro_crate_and_kiwix.md", "strength": 0.72, "label": "RO-Crate CreateAction runs" },
+        {
+          "type": "appliesInRealWorld",
+          "targetBundle": "sporos:geometry-foundations",
+          "target": "corpus/vectors_and_forces.md",
+          "strength": 0.9,
+          "label": "powers Spore Spill physics arrows",
+          "transmutation": "Abstract 2D vector addition → the live gravity, spring, and repulsion arrows pulling every spore on this tabletop into balance."
+        }
       ]
     },
     {

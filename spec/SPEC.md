@@ -24,7 +24,7 @@ A `.sporos` file is a standard **ZIP** archive (`.zip`, PKWARE APPNOTE 6.3.x) wi
 
 To enable instant random-access streaming without extracting archives to disk:
 
-- **Stored Uncompressed (`STORE`, method `0`):** Media files (`*.wav`, `*.mp3`, `*.ogg`, `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.pdf`) and binary database indexes (`search.db`).
+- **Stored Uncompressed (`STORE`, method `0`):** Media files (`*.wav`, `*.mp3`, `*.ogg`, `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, `*.pdf`), binary database indexes (`search.db`), and nested child bundles (`links/*.sporos`, avoiding double-compression of ZIP-in-ZIP).
 - **Compressed (`DEFLATE`, method `8`):** Text, JSON, JSON-LD, Markdown, HTML, CSS, SVG, and source code files.
 - **Path Hygiene:** All archive paths MUST be relative POSIX paths (`/` separator), MUST NOT start with `/` or contain `..` path traversal segments, and MUST be sorted lexicographically when computing integrity manifests.
 
@@ -48,6 +48,8 @@ example-topic.sporos (ZIP container)
 │   ├── brief.md             # Synthesis: overlaps, donor parts, and the "unsolved seam"
 │   ├── *.md                 # Extracted papers, ADRs, packed donor repo cores
 │   └── assets/              # Internal diagrams, figures, and SVG sketches
+├── links/                   # OPTIONAL: Embedded child .sporos bundles (STORE, method 0)
+│   └── geometry-foundations.sporos
 ├── clones/                  # OPTIONAL: Offline buildable snapshots (git clone --depth 1)
 │   └── <donor-repo>/
 └── theme/                   # OPTIONAL: Baked 16-bit Overworld art pack (~50–150 KB)
@@ -109,14 +111,16 @@ See [`spec/schemas/manifest.schema.json`](schemas/manifest.schema.json) for full
 | Field | Required | Description |
 | --- | --- | --- |
 | `@context` | Yes | Array containing `"https://w3id.org/ro/crate/1.1/context"` and `{ "sporos": "https://sporos.org/ns/v0.1#" }`. |
-| `sporos:specVersion` | Yes | Spec version string (`"0.1"`). |
+| `sporos:specVersion` | Yes | Spec version string (`"0.1"` / `"0.2"`). |
+| `sporos:bundleId` | Recommended | Stable logical identifier for inter-Sporos foreign-key linking (e.g., `"sporos:geometry-foundations"`), surviving minor edits when `rootHash` changes. |
 | `sporos:state` | Yes | Lifecycle state: `"captured"`, `"scouted"`, `"hydrated"`, or `"dormant"`. |
 | `sporos:immutable` | Yes | Boolean indicating whether the bundle is intended to be read-only/sealed. |
-| `sporos:defaultView` | No | Default Reader surface: `"spill"` (default) or `"overworld"`. |
+| `sporos:defaultView` | No | Default Reader surface: `"spill"` (default), `"overworld"`, or `"relations"`. |
 | `sporos:parentHash` | No | `rootHash` of the parent `.sporos` bundle if this is a fork/derivative. |
+| `sporos:linkedBundles` | No | Catalog of external or embedded `.sporos` bundles referenced by spores in this bundle (`bundleId`, `name`, optional `pinnedRootHash`, optional `embeddedPath`, `summary`). |
 | `@graph` | Yes | Flat array of JSON-LD entities (root `Dataset` `"./"`, spore entities, `Person` creators, and `CreateAction` provenance runs). |
 
-### Spore Node Extensions
+### Spore Node Extensions & Inter-Sporos Foreign Keys
 
 Any content node in `@graph` (e.g., `DigitalDocument`, `SoftwareSourceCode`, `ScholarlyArticle`, `AudioObject`, `CreativeWork`) may define:
 
@@ -126,7 +130,18 @@ Any content node in `@graph` (e.g., `DigitalDocument`, `SoftwareSourceCode`, `Sc
 - `sporos:trailOrder`: Optional positive integer defining sequence along the creator's Guided Trail.
 - `sporos:sprite`: Optional sprite key from `theme/sprites.json`.
 - `sporos:summary`: Concise 1–2 sentence preview shown on hover or card focus.
-- `sporos:relations`: Array of `{ "type": "<relation>", "target": "<@id>", "strength": 0.0..1.0, "label": "..." }` edges (`donorPartFor`, `inspiredBy`, `clarifies`, `contrastsWith`, `dependsOn`, `exampleOf`, `buildsOn`).
+- `sporos:relations`: Array of internal OR cross-bundle edges:
+  - Internal edge: `{ "type": "<relation>", "target": "<@id>", "strength": 0.0..1.0, "label": "..." }`
+  - Cross-bundle foreign-key edge: adds `"targetBundle": "<bundleId>"` (declared in `sporos:linkedBundles`) and optional `"transmutation": "<plain-English explanation of how the abstract concept translates into an everyday situation>"`.
+  - Supported `type` values: `donorPartFor`, `inspiredBy`, `clarifies`, `contrastsWith`, `dependsOn`, `exampleOf`, `buildsOn`, `synthesizes`, `appliesInRealWorld`, `transmutes`.
+
+### Inter-Sporos Resolution Rules
+
+When multiple `.sporos` files are loaded simultaneously in a Reader or CLI workspace:
+1. **Exact Hash Bridge:** Loaded bundle matches both `bundleId` and `pinnedRootHash` (exact immutable cryptographic pin).
+2. **Version-Compatible Bridge:** Loaded bundle matches `bundleId` with a different `rootHash` (e.g., a teacher fixed a typo in `geometry-foundations.sporos` without breaking downstream lessons).
+3. **Embedded Child Bundle:** If `embeddedPath` (e.g., `links/geometry-foundations.sporos`) exists inside the parent ZIP, the Reader can mount the child bundle directly from memory with zero external files.
+4. **Unloaded Portal:** If the referenced bundle is not yet open, the Reader displays a lightweight **Portal Spore** using `sporos:linkedBundles[].summary` — never a broken 404 — inviting the learner to drop or load the companion `.sporos` file to expand the live relational bridge.
 
 ### Lifecycle States (`sporos:state`)
 
@@ -174,9 +189,10 @@ Every `.sporos` MUST include a concise `PRIME.md` at the archive root structured
 
 ## 6. Visual Surfaces, Overworld Theming & Attract Mode
 
-### Dual View Modes
+### Three View Modes
 
-- **Spore Spill (PixelSense Mode):** High-contrast tactile dark surface. Opening the bundle drops the central seed and scatters spores via 2D force-directed physics (`sporos:weight` controls radial gravity; `sporos:relations` creates spring tethers; collision radii prevent overlap).
+- **Spore Spill (PixelSense Mode):** High-contrast tactile dark surface. Opening one or more `.sporos` files drops each bundle's central seed as a constellation via 2D force-directed physics (`sporos:weight` controls radial gravity; `sporos:relations` creates spring tethers; cross-bundle foreign keys draw arched mycelial bridges between constellations or portal nodes).
+- **Relations (Data Dictionary & Relationship Map):** Inspired by SQL Server Management Studio (SSMS) Database Diagrams. Each loaded `.sporos` renders as a draggable schema/dictionary card listing every concept row with `PK` (referenced by peers) and `FK` (references another `.sporos`) indicators, connected by crisp cross-bundle curves that highlight transitive knowledge chains and **Transmutation Callouts** (showing how abstract concepts apply directly in everyday life).
 - **16-Bit Overworld Mode:** Deterministic 4-bit bitmask auto-tiler renders `sporos:cluster` biomes as islands using `theme/tileset.png` over parallax layers (`theme/parallax_bg.png`) with crisp nearest-neighbor pixel scaling (`image-rendering: pixelated`). Spores appear as clickable `32x32` landmarks linked by a dotted Guided Trail (`sporos:trailOrder`) and fainter cross-cutting conceptual paths.
 
 ### X-Ray Mode ("View Source")

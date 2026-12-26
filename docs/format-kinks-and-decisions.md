@@ -21,7 +21,12 @@ The goal of working on **Sporos** before **Heinzel** is to shake out real-world 
 
 ### 4. Reproducible ZIP Packaging & `STORE` vs `DEFLATE` Hygiene
 - **The Kink:** Standard `zip` CLI defaults vary by platform and often deflate PNGs/WAVs unnecessarily, preventing random-access streaming without unpacking.
-- **v0.1 Resolution:** `cli/sporos.mjs pack` enforces deterministic lexicographical entry ordering, automatically picks `STORE` (method 0) for media/binary extensions (`.png`, `.jpg`, `.webp`, `.wav`, `.mp3`, `.ogg`, `.pdf`, `.db`) and `DEFLATE` (method 8) for text/JSON/Markdown/SVG, and `sporos validate` explicitly checks compression methods.
+- **v0.1 Resolution:** `cli/sporos.mjs pack` enforces deterministic lexicographical entry ordering, automatically picks `STORE` (method 0) for media/binary extensions (`.png`, `.jpg`, `.webp`, `.wav`, `.mp3`, `.ogg`, `.pdf`, `.db`, `.sporos`) and `DEFLATE` (method 8) for text/JSON/Markdown/SVG, and `sporos validate` explicitly checks compression methods.
+
+### 5. Cross-Bundle Foreign Keys: Version Drift vs. Cryptographic Pinning
+- **The Kink:** Linking two `.sporos` files solely by `rootHash` breaks every downstream lesson the moment a math teacher fixes a typo in `geometry-foundations.sporos`. Linking solely by filename causes collisions.
+- **v0.2 Resolution:** Every bundle declares a stable logical `sporos:bundleId` (e.g., `"sporos:geometry-foundations"`), while cross-bundle references in `sporos:linkedBundles` carry `bundleId` plus an optional `pinnedRootHash` and optional `embeddedPath` (`links/*.sporos`, stored `STORE` to avoid ZIP-in-ZIP re-compression).
+- **Payoff:** When both files are loaded, Readers distinguish **Exact Hash Bridges** (`bundleId` + `pinnedRootHash` match) from **Version-Compatible Bridges** (`bundleId` match after minor edits), and gracefully show a summary **Portal Spore** if the peer bundle isn't open yet.
 
 ---
 

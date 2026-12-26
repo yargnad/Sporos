@@ -29,8 +29,9 @@
       </p>
       <div class="title-actions">
         <button id="btn-open-genesis" class="btn btn-primary" type="button">Explore genesis.sporos</button>
-        <button id="btn-run-attract" class="btn" type="button">Run Attract Mode</button>
-        <label class="btn" for="file-input">Open .sporos File…</label>
+        <button id="btn-demo-relations" class="btn" type="button">Geometry ↔ Everyday Life</button>
+        <button id="btn-run-attract" class="btn" type="button">Attract Demo</button>
+        <label class="btn" for="file-input">Open .sporos…</label>
       </div>
       <div class="attract-countdown">
         <span id="countdown-label">Attract Mode crossfade in 12s…</span>
@@ -47,13 +48,14 @@
         <span id="bundle-title" class="bundle-title">Sporos Reader</span>
       </div>
       <span id="verify-badge" class="verify-badge">Ready</span>
-      <label class="btn btn-ghost" for="file-input" title="Open a local .sporos file (100% offline)">Open…</label>
-      <input id="file-input" type="file" accept=".sporos,.zip" hidden>
+      <label class="btn btn-ghost" for="file-input" title="Open or add one or more local .sporos files (100% offline)">+ Add…</label>
+      <input id="file-input" type="file" accept=".sporos,.zip" multiple hidden>
     </div>
 
     <div class="topbar-group topbar-center">
       <div class="segmented" role="group" aria-label="View Mode">
         <button id="btn-view-spill" class="btn active" type="button">Spill</button>
+        <button id="btn-view-relations" class="btn" type="button">Relations</button>
         <button id="btn-view-overworld" class="btn" type="button">Overworld</button>
       </div>
 
@@ -63,19 +65,25 @@
         <button id="btn-trail-next" class="btn btn-ghost" type="button" title="Next Guided Trail stop">▶</button>
       </div>
 
-      <button id="btn-respill" class="btn btn-ghost" type="button" title="Re-eject spores from central seed">Re-Spill</button>
+      <button id="btn-respill" class="btn btn-ghost" type="button" title="Re-eject spores or reset layout">Re-Spill</button>
       <button id="btn-xray" class="btn" type="button" title="Toggle Glass-Box X-Ray Mode (Shortcut: X)">X-Ray</button>
     </div>
 
     <div class="topbar-group topbar-right">
       <div class="search-wrap">
-        <input id="search-input" class="search-input" type="search" placeholder="Search…" aria-label="Search inside .sporos bundle">
+        <input id="search-input" class="search-input" type="search" placeholder="Search…" aria-label="Search across open .sporos bundles">
         <div id="search-results" class="search-results hidden" role="listbox"></div>
       </div>
       <button id="btn-copy-prime" class="btn" type="button" title="Copy PRIME.md system prompt for any AI model">PRIME</button>
       <button id="btn-export-notes" class="btn btn-ghost" type="button" title="Export local Whiteboard notes (.sporos.notes)">Notes (<span id="notes-count">0</span>)</button>
     </div>
   </header>
+
+  <!-- Multi-Bundle Workspace Dock (Below Topbar Left) -->
+  <nav id="workspace-dock" class="workspace-dock" aria-label="Loaded .sporos Bundles">
+    <div id="bundle-chips" class="bundle-chips"></div>
+    <button id="btn-load-geo-pair" class="dock-action" type="button" title="Open Geometry Foundations + Everyday Geometry side-by-side">+ Geometry ↔ Everyday Life</button>
+  </nav>
 
   <!-- Right Spore Reading Drawer -->
   <aside id="reader-drawer" class="reader-drawer hidden" aria-label="Spore Reader Panel">
@@ -93,16 +101,23 @@
   <!-- Bottom-Left Glass-Box X-Ray Inspector ("View Source") -->
   <section id="xray-panel" class="xray-panel hidden" aria-label="Glass-Box X-Ray Inspector">
     <div class="xray-header">
-      <span>X-RAY // VIEW SOURCE</span>
+      <span>X-RAY</span>
       <div class="xray-tabs">
         <button class="xray-tab active" data-xray-tab="node" type="button">JSON-LD</button>
+        <button class="xray-tab" data-xray-tab="bridges" type="button">Bridges</button>
         <button class="xray-tab" data-xray-tab="container" type="button">Container</button>
         <button class="xray-tab" data-xray-tab="provenance" type="button">AI Trail</button>
-        <button class="xray-tab" data-xray-tab="lan" type="button">LAN Sync</button>
+        <button class="xray-tab" data-xray-tab="lan" type="button">LAN</button>
       </div>
     </div>
     <div id="xray-content" class="xray-content"></div>
   </section>
+
+  <!-- Relational Transmutation Callout Bar (Bottom Center) -->
+  <div id="transmutation-bar" class="transmutation-bar hidden" role="status" aria-live="polite">
+    <div id="transmutation-route" class="transmutation-route"></div>
+    <div id="transmutation-text" class="transmutation-text"></div>
+  </div>
 
   <!-- Attract Mode Caption Banner -->
   <div id="attract-banner" class="attract-banner hidden" role="status" aria-live="polite">

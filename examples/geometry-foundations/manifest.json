@@ -1,0 +1,139 @@
+{
+  "@context": [
+    "https://w3id.org/ro/crate/1.1/context",
+    { "sporos": "https://sporos.org/ns/v0.1#" }
+  ],
+  "sporos:specVersion": "0.2",
+  "sporos:bundleId": "sporos:geometry-foundations",
+  "sporos:state": "hydrated",
+  "sporos:immutable": true,
+  "sporos:defaultView": "spill",
+  "sporos:clusters": {
+    "triangles": {
+      "label": "Triangles & Angles",
+      "color": "#5da88c",
+      "description": "Right triangles, slope, and trigonometric projections."
+    },
+    "space": {
+      "label": "Area & Vectors",
+      "color": "#6ba3be",
+      "description": "Scaling laws, packing efficiency, and 2D force vectors."
+    },
+    "motion": {
+      "label": "Circles & Waves",
+      "color": "#e5a246",
+      "description": "Circular rotation, radians, and periodic oscillation."
+    }
+  },
+  "@graph": [
+    {
+      "@id": "./",
+      "@type": "Dataset",
+      "name": "Geometry Foundations",
+      "description": "Core spatial theorems (Pythagoras, trigonometry, area scaling, 2D vectors, radians) structured as primary-key concepts referenced by everyday real-world .sporos bundles.",
+      "datePublished": "2026-12-26",
+      "license": "https://spdx.org/licenses/MIT",
+      "author": { "@id": "#creator-yargnad" },
+      "hasPart": [
+        { "@id": "seed/00_seed.md" },
+        { "@id": "corpus/right_triangles_pythagoras.md" },
+        { "@id": "corpus/trigonometry_angles.md" },
+        { "@id": "corpus/area_circles_packing.md" },
+        { "@id": "corpus/vectors_and_forces.md" },
+        { "@id": "corpus/waves_radians_rotation.md" }
+      ]
+    },
+    {
+      "@id": "#creator-yargnad",
+      "@type": "Person",
+      "name": "yargnad"
+    },
+    {
+      "@id": "seed/00_seed.md",
+      "@type": "CreativeWork",
+      "name": "Geometry: The Grammar of Space",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "seed",
+      "sporos:weight": 1.0,
+      "sporos:cluster": "triangles",
+      "sporos:trailOrder": 1,
+      "sporos:layer": "human",
+      "sporos:summary": "Every physical object, beam of sunlight, sound wave, and force arrow obeys a small set of spatial rules."
+    },
+    {
+      "@id": "corpus/right_triangles_pythagoras.md",
+      "@type": "LearningResource",
+      "name": "Right Triangles & Slope (a² + b² = c²)",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.94,
+      "sporos:cluster": "triangles",
+      "sporos:trailOrder": 2,
+      "sporos:layer": "deterministic",
+      "sporos:summary": "How horizontal run, vertical rise, and diagonal span lock together via the Pythagorean theorem and 3-4-5 squaring.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "seed/00_seed.md", "strength": 0.9, "label": "spatial distance" }
+      ]
+    },
+    {
+      "@id": "corpus/trigonometry_angles.md",
+      "@type": "LearningResource",
+      "name": "Trigonometry & Cosine Projection",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.9,
+      "sporos:cluster": "triangles",
+      "sporos:trailOrder": 3,
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Sine, cosine, and tangent translate angles into exact ratios—governing shadow lengths, surface tilt, and energy capture.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "corpus/right_triangles_pythagoras.md", "strength": 0.92, "label": "angle-to-side ratios" }
+      ]
+    },
+    {
+      "@id": "corpus/area_circles_packing.md",
+      "@type": "LearningResource",
+      "name": "Quadratic Area Scaling (πr²)",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.85,
+      "sporos:cluster": "space",
+      "sporos:trailOrder": 4,
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Doubling a radius quadruples area—driving everything from pipe flow and pizza value to material-efficient enclosures.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "seed/00_seed.md", "strength": 0.78, "label": "2D measure" }
+      ]
+    },
+    {
+      "@id": "corpus/vectors_and_forces.md",
+      "@type": "LearningResource",
+      "name": "2D Vectors & Force Decomposition",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.88,
+      "sporos:cluster": "space",
+      "sporos:trailOrder": 5,
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Splitting any push, pull, or velocity into (x, y) components explains rigging tension, bridges, and physics simulations.",
+      "sporos:relations": [
+        { "type": "dependsOn", "target": "corpus/trigonometry_angles.md", "strength": 0.85, "label": "cos/sin component split" }
+      ]
+    },
+    {
+      "@id": "corpus/waves_radians_rotation.md",
+      "@type": "LearningResource",
+      "name": "Unit Circle, Radians & Sine Waves",
+      "license": "https://spdx.org/licenses/MIT",
+      "sporos:role": "source",
+      "sporos:weight": 0.83,
+      "sporos:cluster": "motion",
+      "sporos:trailOrder": 6,
+      "sporos:layer": "deterministic",
+      "sporos:summary": "Unwrapping circular motion over time produces the sine wave—the building block of sound, AC electricity, and radio.",
+      "sporos:relations": [
+        { "type": "buildsOn", "target": "corpus/trigonometry_angles.md", "strength": 0.88, "label": "angle over time" }
+      ]
+    }
+  ]
+}

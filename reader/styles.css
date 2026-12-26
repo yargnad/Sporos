@@ -612,7 +612,7 @@ html, body {
   position: fixed;
   left: 12px;
   bottom: 12px;
-  width: min(468px, calc(100vw - 24px));
+  width: min(500px, calc(100vw - 24px));
   max-height: 44vh;
   z-index: 21;
   background: rgba(13, 18, 17, 0.94);
@@ -815,6 +815,124 @@ html, body {
 .toast.hidden {
   opacity: 0;
   pointer-events: none;
+}
+
+/* ============================================================================
+   Multi-Bundle Workspace Dock & Transmutation Callout Bar
+   ============================================================================ */
+.workspace-dock {
+  position: fixed;
+  top: 66px;
+  left: 12px;
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-width: calc(100vw - 490px);
+}
+
+.bundle-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.bundle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.58rem;
+  border-radius: 99px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.74rem;
+  color: var(--text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bundle-chip.active {
+  border-color: rgba(229, 162, 70, 0.55);
+  background: rgba(34, 28, 22, 0.92);
+}
+
+.bundle-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.bundle-chip-remove {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 0 0.12rem;
+  line-height: 1;
+}
+
+.bundle-chip-remove:hover {
+  color: var(--accent-danger);
+}
+
+.dock-action {
+  appearance: none;
+  padding: 0.28rem 0.65rem;
+  border-radius: 99px;
+  border: 1px dashed rgba(229, 162, 70, 0.45);
+  background: rgba(229, 162, 70, 0.09);
+  color: #f4c67a;
+  font-size: 0.74rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dock-action:hover {
+  background: rgba(229, 162, 70, 0.18);
+  border-style: solid;
+}
+
+.transmutation-bar {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 24;
+  max-width: min(680px, calc(100vw - 504px));
+  padding: 0.72rem 1.05rem;
+  background: rgba(20, 17, 14, 0.95);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(229, 162, 70, 0.48);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+
+.transmutation-bar.hidden {
+  display: none;
+}
+
+.transmutation-route {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #f3c97d;
+  margin-bottom: 0.28rem;
+}
+
+.transmutation-text {
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.link-chip.cross-bundle {
+  border-color: rgba(229, 162, 70, 0.48);
+  background: rgba(229, 162, 70, 0.1);
+  color: #f6d48a;
 }
 
 .drop-veil {

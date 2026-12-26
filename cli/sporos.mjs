@@ -16,14 +16,16 @@ const STORE_EXTENSIONS = new Set([
   '.wav', '.mp3', '.ogg', '.flac', '.m4a',
   '.png', '.jpg', '.jpeg', '.webp', '.gif',
   '.pdf', '.db', '.sqlite', '.sqlite3',
+  '.sporos',
 ]);
 
 const VALID_STATES = new Set(['captured', 'scouted', 'hydrated', 'dormant']);
-const VALID_VIEWS = new Set(['spill', 'overworld']);
+const VALID_VIEWS = new Set(['spill', 'overworld', 'relations']);
 const VALID_ROLES = new Set(['seed', 'brief', 'adr', 'source', 'donor', 'note', 'log']);
 const VALID_RELATIONS = new Set([
   'donorPartFor', 'inspiredBy', 'clarifies', 'contrastsWith',
   'dependsOn', 'exampleOf', 'buildsOn', 'synthesizes',
+  'appliesInRealWorld', 'transmutes',
 ]);
 const VALID_ATTRACT_ACTIONS = new Set([
   'ejectSeed', 'focusSpore', 'clearFocus', 'highlightTether',
@@ -408,10 +410,41 @@ export function validateManifest(manifest, availablePaths, { strict = false } = 
     errors.push('manifest.json "sporos:immutable" must be a boolean.');
   }
   if (manifest['sporos:defaultView'] !== undefined && !VALID_VIEWS.has(manifest['sporos:defaultView'])) {
-    errors.push(`manifest.json "sporos:defaultView" must be "spill" or "overworld".`);
+    errors.push(`manifest.json "sporos:defaultView" must be one of: ${[...VALID_VIEWS].join(', ')}.`);
+  }
+  if (manifest['sporos:bundleId'] !== undefined) {
+    if (typeof manifest['sporos:bundleId'] !== 'string' || !/^[a-z0-9][a-z0-9:._-]{2,80}$/.test(manifest['sporos:bundleId'])) {
+      errors.push('manifest.json "sporos:bundleId" must match /^[a-z0-9][a-z0-9:._-]{2,80}$/.');
+    }
   }
   if (manifest['sporos:parentHash'] !== undefined && !/^sha256:[a-f0-9]{64}$/.test(manifest['sporos:parentHash'])) {
     errors.push('manifest.json "sporos:parentHash" must match /^sha256:[a-f0-9]{64}$/.');
+  }
+
+  // Validate sporos:linkedBundles catalog
+  const declaredLinkedBundles = new Set();
+  if (manifest['sporos:linkedBundles'] !== undefined) {
+    if (!Array.isArray(manifest['sporos:linkedBundles'])) {
+      errors.push('manifest.json "sporos:linkedBundles" must be an array.');
+    } else {
+      for (const lb of manifest['sporos:linkedBundles']) {
+        if (!lb || typeof lb !== 'object' || !lb.bundleId || !lb.name) {
+          errors.push('Each entry in "sporos:linkedBundles" must include "bundleId" and "name".');
+          continue;
+        }
+        declaredLinkedBundles.add(lb.bundleId);
+        if (lb.pinnedRootHash && !/^sha256:[a-f0-9]{64}$/.test(lb.pinnedRootHash)) {
+          errors.push(`Linked bundle "${lb.bundleId}" has invalid pinnedRootHash.`);
+        }
+        if (lb.embeddedPath) {
+          if (!/^links\/[a-zA-Z0-9._-]+\.sporos$/.test(lb.embeddedPath)) {
+            errors.push(`Linked bundle "${lb.bundleId}" embeddedPath must match links/<name>.sporos.`);
+          } else if (availablePaths && !availablePaths.has(lb.embeddedPath)) {
+            errors.push(`Linked bundle "${lb.bundleId}" references missing embedded file "${lb.embeddedPath}".`);
+          }
+        }
+      }
+    }
   }
 
   // @graph checks
@@ -463,7 +496,7 @@ export function validateManifest(manifest, availablePaths, { strict = false } = 
     warnings.push('Root Dataset "./" should define a human-readable "name".');
   }
 
-  // Referential integrity: file paths + relation targets
+  // Referential integrity: file paths + internal & cross-bundle relation targets
   for (const node of graph) {
     const id = node['@id'];
     if (!id) continue;
@@ -490,7 +523,13 @@ export function validateManifest(manifest, availablePaths, { strict = false } = 
         if (!VALID_RELATIONS.has(rel.type)) {
           errors.push(`Entity "${id}" has invalid relation type "${rel.type}".`);
         }
-        if (!rel.target || !ids.has(rel.target)) {
+        if (!rel.target || typeof rel.target !== 'string') {
+          errors.push(`Entity "${id}" relation missing string "target".`);
+        } else if (rel.targetBundle) {
+          if (!declaredLinkedBundles.has(rel.targetBundle)) {
+            errors.push(`Entity "${id}" references targetBundle "${rel.targetBundle}" which is not declared in "sporos:linkedBundles".`);
+          }
+        } else if (!ids.has(rel.target)) {
           errors.push(`Entity "${id}" relation target "${rel.target}" is not declared in @graph.`);
         }
         if (rel.strength !== undefined && (typeof rel.strength !== 'number' || rel.strength < 0 || rel.strength > 1)) {
@@ -823,6 +862,7 @@ export function inspectBundle(bundlePath) {
 
   return {
     name: root.name || path.basename(bundlePath),
+    bundleId: result.manifest?.['sporos:bundleId'] || null,
     description: root.description || '',
     specVersion: result.manifest?.['sporos:specVersion'],
     state: result.manifest?.['sporos:state'],
@@ -838,6 +878,7 @@ export function inspectBundle(bundlePath) {
     hasTheme: [...result.entries.keys()].some((k) => k.startsWith('theme/')),
     hasAttract: result.entries.has('attract.json'),
     hasSearchIndex: result.entries.has('search.json') || result.entries.has('search.db'),
+    linkedBundles: result.manifest?.['sporos:linkedBundles'] || [],
     spores: spores.map((s) => ({
       id: s['@id'],
       name: s.name || s['@id'],
@@ -846,6 +887,7 @@ export function inspectBundle(bundlePath) {
       weight: s['sporos:weight'] ?? 0.5,
       cluster: s['sporos:cluster'] || 'general',
       trailOrder: s['sporos:trailOrder'] ?? null,
+      externalLinks: (s['sporos:relations'] || []).filter((r) => Boolean(r.targetBundle)).length,
     })),
     provenanceActions: actions.map((a) => ({
       id: a['@id'],
@@ -856,6 +898,96 @@ export function inspectBundle(bundlePath) {
     })),
     errors: result.errors,
     warnings: result.warnings,
+  };
+}
+
+/**
+ * Resolves inter-Sporos foreign-key relationships across multiple .sporos bundles.
+ */
+export function resolveGraph(bundlePaths) {
+  const loaded = [];
+  const byBundleId = new Map();
+
+  for (const p of bundlePaths) {
+    const val = validateBundle(p);
+    const root = (val.manifest?.['@graph'] || []).find((n) => n['@id'] === './') || {};
+    const bundleId = val.manifest?.['sporos:bundleId'] || path.basename(p, '.sporos');
+    const sporeMap = new Map();
+    for (const n of val.manifest?.['@graph'] || []) {
+      const id = n['@id'];
+      if (id && id !== './' && !id.startsWith('#')) {
+        sporeMap.set(id, n);
+      }
+    }
+    const item = {
+      path: p,
+      bundleId,
+      name: root.name || path.basename(p),
+      rootHash: val.rootHash,
+      valid: val.valid,
+      linkedBundles: val.manifest?.['sporos:linkedBundles'] || [],
+      sporeMap,
+      entries: val.entries,
+    };
+    loaded.push(item);
+    byBundleId.set(bundleId, item);
+  }
+
+  const bridges = [];
+  for (const src of loaded) {
+    const linkCatalog = new Map(src.linkedBundles.map((lb) => [lb.bundleId, lb]));
+    for (const [sporeId, spore] of src.sporeMap.entries()) {
+      for (const rel of spore['sporos:relations'] || []) {
+        if (!rel.targetBundle) continue;
+        const catalogEntry = linkCatalog.get(rel.targetBundle) || {};
+        const peer = byBundleId.get(rel.targetBundle);
+
+        let status = 'unresolved';
+        let targetName = rel.target;
+        if (peer) {
+          const targetSpore = peer.sporeMap.get(rel.target);
+          if (!targetSpore) {
+            status = 'missing-target';
+          } else {
+            targetName = targetSpore.name || rel.target;
+            if (catalogEntry.pinnedRootHash && catalogEntry.pinnedRootHash === peer.rootHash) {
+              status = 'exact-hash';
+            } else {
+              status = 'version-compatible';
+            }
+          }
+        } else if (catalogEntry.embeddedPath && src.entries.has(catalogEntry.embeddedPath)) {
+          status = 'embedded-available';
+        }
+
+        bridges.push({
+          fromBundle: src.bundleId,
+          fromBundleName: src.name,
+          fromSpore: sporeId,
+          fromSporeName: spore.name || sporeId,
+          relationType: rel.type,
+          label: rel.label || rel.type,
+          transmutation: rel.transmutation || null,
+          toBundle: rel.targetBundle,
+          toBundleName: peer?.name || catalogEntry.name || rel.targetBundle,
+          toSpore: rel.target,
+          toSporeName: targetName,
+          status,
+        });
+      }
+    }
+  }
+
+  return {
+    bundles: loaded.map((b) => ({
+      path: b.path,
+      bundleId: b.bundleId,
+      name: b.name,
+      rootHash: b.rootHash,
+      valid: b.valid,
+      sporeCount: b.sporeMap.size,
+    })),
+    bridges,
   };
 }
 
@@ -914,12 +1046,13 @@ function parseFlags(args) {
 }
 
 function printHelp() {
-  console.log(`Sporos CLI v0.1 — Zero-dependency .sporos packager & validator
+  console.log(`Sporos CLI v0.2 — Zero-dependency .sporos packager, validator & relational graph resolver
 
 Usage:
   node cli/sporos.mjs pack <sourceDir> <out.sporos> [--sign <priv.pem>] [--signer <#id>] [--strict]
   node cli/sporos.mjs validate <file.sporos> [--strict]
   node cli/sporos.mjs inspect <file.sporos> [--json]
+  node cli/sporos.mjs graph <a.sporos> <b.sporos> [...] [--json]
   node cli/sporos.mjs unpack <file.sporos> <outDir>
   node cli/sporos.mjs keygen --out <keyPrefix>
   node cli/sporos.mjs verify <file.sporos> [--pubkey <pub.pem>]
@@ -978,20 +1111,41 @@ function main() {
         console.log(JSON.stringify(info, null, 2));
       } else {
         console.log(`${info.name} (Sporos v${info.specVersion})`);
+        if (info.bundleId) console.log(`  bundleId:   ${info.bundleId}`);
         console.log(`  state:      ${info.state} | immutable: ${info.immutable} | defaultView: ${info.defaultView}`);
         console.log(`  rootHash:   ${info.rootHash}`);
         console.log(`  integrity:  ${info.valid ? 'VALID' : 'INVALID'} (signature: ${info.signatureStatus})`);
         console.log(`  entries:    ${info.fileCount} (${info.deflateCount} DEFLATE, ${info.storeCount} STORE)`);
-        console.log(`  features:   theme=${info.hasTheme} attract=${info.hasAttract} search=${info.hasSearchIndex}`);
+        console.log(`  features:   theme=${info.hasTheme} attract=${info.hasAttract} search=${info.hasSearchIndex} links=${info.linkedBundles.length}`);
         console.log(`  spores (${info.spores.length}):`);
         for (const s of info.spores) {
           const trail = s.trailOrder ? ` [trail #${s.trailOrder}]` : '';
-          console.log(`    - ${s.id} (${s.role}, w=${s.weight}, cluster=${s.cluster})${trail}`);
+          const ext = s.externalLinks ? ` [FK:${s.externalLinks}]` : '';
+          console.log(`    - ${s.id} (${s.role}, w=${s.weight}, cluster=${s.cluster})${trail}${ext}`);
         }
         if (info.provenanceActions.length > 0) {
           console.log(`  provenance (${info.provenanceActions.length}):`);
           for (const a of info.provenanceActions) {
             console.log(`    - ${a.name} [${a.layer}] via ${a.instrument}`);
+          }
+        }
+      }
+    } else if (cmd === 'graph') {
+      const bundlePaths = positional.slice(1);
+      if (bundlePaths.length === 0) throw new Error('Usage: sporos graph <a.sporos> [b.sporos ...] [--json]');
+      const g = resolveGraph(bundlePaths);
+      if (flags.json) {
+        console.log(JSON.stringify(g, null, 2));
+      } else {
+        console.log(`Relational Knowledge Map (${g.bundles.length} bundle(s), ${g.bridges.length} cross-bundle bridge(s)):`);
+        for (const b of g.bundles) {
+          console.log(`  [${b.bundleId}] ${b.name} (${b.sporeCount} spores, ${b.rootHash.slice(0, 19)}…)`);
+        }
+        if (g.bridges.length > 0) {
+          console.log('  Bridges:');
+          for (const br of g.bridges) {
+            console.log(`    • ${br.fromBundle}::${br.fromSpore} --[${br.relationType}]--> ${br.toBundle}::${br.toSpore} (${br.status})`);
+            if (br.transmutation) console.log(`      ↳ ${br.transmutation}`);
           }
         }
       }

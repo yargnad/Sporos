@@ -190,9 +190,13 @@ export async function loadSporosBuffer(arrayBuffer, filename = 'bundle.sporos') 
 
   const storeCount = [...entries.values()].filter((e) => e.method === 0).length;
   const deflateCount = [...entries.values()].filter((e) => e.method === 8).length;
+  const bundleId = manifest['sporos:bundleId'] || filename.replace(/\.sporos$/i, '');
+  const linkedBundles = Array.isArray(manifest['sporos:linkedBundles']) ? manifest['sporos:linkedBundles'] : [];
 
   return {
     filename,
+    bundleId,
+    linkedBundles,
     totalBytes: bytes.length,
     entries,
     getText,

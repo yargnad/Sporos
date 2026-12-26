@@ -23,6 +23,11 @@
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
     },
+    "sporos:bundleId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9:._-]{2,80}$",
+      "description": "Stable logical identifier for cross-bundle foreign-key linking (e.g., 'sporos:geometry-foundations')."
+    },
     "sporos:state": {
       "type": "string",
       "enum": ["captured", "scouted", "hydrated", "dormant"]
@@ -32,13 +37,38 @@
     },
     "sporos:defaultView": {
       "type": "string",
-      "enum": ["spill", "overworld"],
+      "enum": ["spill", "overworld", "relations"],
       "default": "spill"
     },
     "sporos:parentHash": {
       "type": "string",
       "pattern": "^sha256:[a-f0-9]{64}$",
       "description": "Canonical rootHash of the predecessor .sporos bundle if this bundle is a fork."
+    },
+    "sporos:linkedBundles": {
+      "type": "array",
+      "description": "Catalog of external or embedded .sporos bundles referenced by spores in this bundle.",
+      "items": {
+        "type": "object",
+        "required": ["bundleId", "name"],
+        "properties": {
+          "bundleId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9:._-]{2,80}$"
+          },
+          "name": { "type": "string", "minLength": 1 },
+          "pinnedRootHash": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "embeddedPath": {
+            "type": "string",
+            "pattern": "^links/[a-zA-Z0-9._-]+\\.sporos$"
+          },
+          "suggestedFile": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
     },
     "sporos:clusters": {
       "type": "object",
@@ -120,12 +150,23 @@
                     "dependsOn",
                     "exampleOf",
                     "buildsOn",
-                    "synthesizes"
+                    "synthesizes",
+                    "appliesInRealWorld",
+                    "transmutes"
                   ]
                 },
                 "target": { "type": "string", "minLength": 1 },
+                "targetBundle": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9:._-]{2,80}$",
+                  "description": "When set, resolves 'target' as a spore @id inside the referenced external/embedded .sporos bundle."
+                },
                 "strength": { "type": "number", "minimum": 0, "maximum": 1 },
-                "label": { "type": "string" }
+                "label": { "type": "string" },
+                "transmutation": {
+                  "type": "string",
+                  "description": "Plain-English explanation of how an abstract concept translates into a real-world or cross-domain situation."
+                }
               }
             }
           }

@@ -20,10 +20,10 @@ Double-click a `.sporos` file and a topic physically spills across your screen�
 
 | Component | Role | Status |
 | --- | --- | --- |
-| **`.sporos` Format (`spec/`)** | Open container spec, RO-Crate JSON-LD manifest, `PRIME.md`, `attract.json`, sidecar `.sporos.notes`, and LAN sync protocol. | v0.1 Draft |
-| **Sporos CLI (`cli/sporos.mjs`)** | Zero-dependency Node.js packager, schema validator, inspector, unpacker, and Ed25519 signer/verifier. | v0.1 Working |
-| **`genesis.sporos` (`examples/genesis/`)** | Self-documenting meta-bundle explaining how and why Sporos exists—also powers the Reader's arcade Attract Mode. | v0.1 Built |
-| **Sporos Reader (`reader/`)** | Free, passive, read-only browser viewer with **Spore Spill** physics, **16-Bit Overworld**, **Attract Mode**, **X-Ray Mode ("View Source")**, offline search, **Copy Prime**, and **Whiteboard** sidecar notes. | v0.1 MVP |
+| **`.sporos` Format (`spec/`)** | Open container spec, RO-Crate JSON-LD manifest, inter-Sporos foreign keys (`bundleId`, `linkedBundles`, `transmutation`), `PRIME.md`, `attract.json`, sidecar `.sporos.notes`, and LAN sync protocol. | v0.2 Draft |
+| **Sporos CLI (`cli/sporos.mjs`)** | Zero-dependency Node.js packager, validator, inspector, relational `graph` resolver, unpacker, and Ed25519 signer/verifier. | v0.2 Working |
+| **Example Bundles (`examples/`)** | `genesis.sporos` (self-documenting meta-bundle + 16-bit theme) + linked classroom pair `geometry-foundations.sporos` ↔ `everyday-geometry.sporos` (7 live cross-bundle bridges). | v0.2 Built |
+| **Sporos Reader (`reader/`)** | Free, passive, read-only multi-bundle browser viewer with **Spore Spill** physics, SSMS-style **Relations (Data Dictionary & Relationship Map)**, **16-Bit Overworld**, **Attract Mode**, **X-Ray Mode ("View Source")**, offline search, **Copy PRIME**, and **Whiteboard** sidecar notes. | v0.2 MVP |
 | **Heinzel (`docs/heinzel-concept.md`)** | Zero-screen bedside ESP32-S3 capture & voice puck feeding two-phase Night Shift scouting into `.sporos` bundles. | Parked Concept (Next Repo) |
 
 ---
@@ -33,14 +33,16 @@ Double-click a `.sporos` file and a topic physically spills across your screen�
 Requires **Node.js 22+** (uses only Node built-in modules—zero `npm install` required).
 
 ```bash
-# 1. Build and validate the bundled genesis.sporos archive
-node cli/sporos.mjs pack examples/genesis dist/genesis.sporos
+# 1. Build and validate bundles
+node cli/sporos.mjs pack examples/genesis dist/genesis.sporos --strict
+node cli/sporos.mjs pack examples/geometry-foundations dist/geometry-foundations.sporos --strict
+node cli/sporos.mjs pack examples/everyday-geometry dist/everyday-geometry.sporos --strict
 
-# 2. Validate structure, SHA-256 checksums, and STORE/DEFLATE compression rules
-node cli/sporos.mjs validate dist/genesis.sporos
+# 2. Resolve inter-Sporos foreign-key bridges across multiple bundles
+node cli/sporos.mjs graph dist/everyday-geometry.sporos dist/geometry-foundations.sporos dist/genesis.sporos
 
-# 3. Inspect metadata, rootHash, graph nodes, and provenance
-node cli/sporos.mjs inspect dist/genesis.sporos
+# 3. Inspect a single bundle (metadata, rootHash, graph nodes, and provenance)
+node cli/sporos.mjs inspect dist/everyday-geometry.sporos
 
 # 4. Run the test suite
 node --test tests/cli.test.mjs
@@ -49,7 +51,7 @@ node --test tests/cli.test.mjs
 npx --yes serve reader   # or: python3 -m http.server 8080 --directory reader
 ```
 
-Open the Reader in a browser: leave the title screen idle for a few seconds to watch `genesis.sporos` crossfade into **Attract Mode**, or click/drag any `.sporos` file directly onto the tabletop.
+Open the Reader in a browser: click **"Geometry ↔ Everyday Life"** to open both `.sporos` files side-by-side in the SQL-style **Relations (Data Dictionary)** map, drag multiple `.sporos` files onto the window at once, or leave the title screen idle to watch `genesis.sporos` crossfade into **Attract Mode**.
 
 ### Signing an Immutable `.sporos` Bundle
 
