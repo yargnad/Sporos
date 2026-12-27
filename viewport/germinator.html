@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sporos Germinator — Guided AI Teacher's Assistant &amp; Syllabus Studio</title>
+  <meta name="description" content="Guided, anti-slop AI Teacher's Assistant for crafting Post-Quantum sealed, steward-verified .sporos classroom syllabi—100% local-first with zero lock-in.">
+  <meta name="theme-color" content="#141210">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="germinator.css">
+</head>
+<body>
+  <!-- Studio Header Bar -->
+  <header class="germ-topbar" aria-label="Sporos Germinator Controls">
+    <div class="germ-brand-left">
+      <a class="germ-logo-link" href="./index.html" title="Return to Sporos Viewport">
+        <img src="./icon.svg" alt="Sporos" width="28" height="28">
+        <div>
+          <div class="germ-brand-title">Sporos Germinator</div>
+          <div class="germ-brand-sub">Teacher's Assistant &amp; Syllabus Studio · v0.7.0</div>
+        </div>
+      </a>
+    </div>
+
+    <div class="germ-topbar-center">
+      <button id="btn-ai-settings" class="germ-pill germ-ai-pill" type="button" title="Configure Local AI Hub (Ollama / LM Studio / Campus GPU), BYOK API, or Offline Guided Coach">
+        <span id="ai-status-dot" class="status-dot ok"></span>
+        <span id="ai-pill-label">AI: Offline Guided Coach</span>
+        <span class="pill-caret">▾</span>
+      </button>
+
+      <div class="germ-theme-wrap">
+        <button id="btn-germ-theme" class="germ-pill" type="button" title="Switch Look &amp; Feel skin (shared with Sporos Viewport)">
+          <span id="germ-theme-swatches" class="theme-swatches"></span>
+          <span id="germ-theme-name">Obsidian Amber</span>
+          <span class="pill-caret">▾</span>
+        </button>
+        <div id="germ-theme-popover" class="germ-theme-popover hidden" role="dialog" aria-label="Look and Feel Themes"></div>
+      </div>
+    </div>
+
+    <div class="germ-topbar-right">
+      <button id="btn-reset-draft" class="btn btn-ghost" type="button" title="Start a fresh syllabus draft">New Draft</button>
+      <a class="btn" href="./index.html" title="Open passive student/reader Sporos Viewport">← Sporos Viewport</a>
+    </div>
+  </header>
+
+  <!-- Main Two-Column Studio Workspace -->
+  <div class="germ-shell">
+    <!-- Left Milestone Rail + Live 5-Pillar Completeness Meter -->
+    <aside class="germ-rail" aria-label="Syllabus Milestones and Completeness Score">
+      <div class="score-card">
+        <div class="score-ring-wrap">
+          <svg class="score-ring" viewBox="0 0 88 88" aria-hidden="true">
+            <circle class="ring-track" cx="44" cy="44" r="36"></circle>
+            <circle id="score-ring-fill" class="ring-fill" cx="44" cy="44" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+          </svg>
+          <div class="score-ring-text">
+            <span id="live-grade" class="score-grade">C</span>
+            <span id="live-score" class="score-num">0/100</span>
+          </div>
+        </div>
+        <div class="score-meta">
+          <div class="score-title">Syllabus Mastery</div>
+          <div id="live-gate-pill" class="gate-pill warn">Stewardship Pending</div>
+          <div id="live-save-status" class="save-hint">Auto-saved locally</div>
+        </div>
+      </div>
+
+      <!-- 5-Pillar Mini Bars -->
+      <div id="pillar-bars" class="pillar-bars" aria-label="Five-Pillar Syllabus Completeness Breakdown"></div>
+
+      <!-- 6 Guided Milestones Checklist -->
+      <nav id="milestone-nav" class="milestone-nav" aria-label="Guided Authoring Milestones">
+        <button class="milestone-btn active" data-step="1" type="button">
+          <span class="ms-check" id="ms-check-1">1</span>
+          <span class="ms-copy">
+            <strong>1. Plant the Seed</strong>
+            <small>Topic, grade &amp; starter blueprint</small>
+          </span>
+        </button>
+        <button class="milestone-btn" data-step="2" type="button">
+          <span class="ms-check" id="ms-check-2">2</span>
+          <span class="ms-copy">
+            <strong>2. Shape Your Spores</strong>
+            <small>Curate concepts, trail &amp; links</small>
+          </span>
+        </button>
+        <button class="milestone-btn" data-step="3" type="button">
+          <span class="ms-check" id="ms-check-3">3</span>
+          <span class="ms-copy">
+            <strong>3. Real-World &amp; Comets</strong>
+            <small>Everyday hooks &amp; outer factoids</small>
+          </span>
+        </button>
+        <button class="milestone-btn" data-step="4" type="button">
+          <span class="ms-check" id="ms-check-4">4</span>
+          <span class="ms-copy">
+            <strong>4. Steward Check</strong>
+            <small>Human rationale &amp; 1-min Q&amp;A</small>
+          </span>
+        </button>
+        <button class="milestone-btn" data-step="5" type="button">
+          <span class="ms-check" id="ms-check-5">5</span>
+          <span class="ms-copy">
+            <strong>5. Syllabus Critic</strong>
+            <small>Resolve gaps &amp; aim for Grade A</small>
+          </span>
+        </button>
+        <button class="milestone-btn" data-step="6" type="button">
+          <span class="ms-check" id="ms-check-6">6</span>
+          <span class="ms-copy">
+            <strong>6. Seal &amp; Launch</strong>
+            <small>Post-Quantum seal &amp; preview</small>
+          </span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Main Guided Stage Canvas -->
+    <main class="germ-main" id="germ-stage" aria-live="polite">
+      <!-- STEP 1: Plant the Seed -->
+      <section class="stage-panel" data-panel="1">
+        <div class="stage-hero">
+          <div class="stage-eyebrow">MILESTONE 1 OF 6 · PLANT THE SEED</div>
+          <h1>What are we teaching today?</h1>
+          <p class="stage-lead">
+            Pick a ready-to-remix starter blueprint or enter your own topic. AI handles the heavy research, structure, and JSON-LD packaging—while <strong>you</strong> stay in full creative control.
+          </p>
+        </div>
+
+        <div class="starter-section">
+          <div class="section-label">1-Click Starter Blueprints (Try the full studio in 60 seconds)</div>
+          <div id="starter-grid" class="starter-grid"></div>
+        </div>
+
+        <div class="form-card">
+          <div class="form-grid-2">
+            <label class="field">
+              <span>Unit Title</span>
+              <input id="inp-title" type="text" placeholder="e.g., Electricity, Circuits & Ohm's Law">
+            </label>
+            <label class="field">
+              <span>Subject / Discipline</span>
+              <input id="inp-subject" type="text" placeholder="e.g., Physics & Trades, Biology, Algebra">
+            </label>
+            <label class="field">
+              <span>Grade / Course Level</span>
+              <input id="inp-grade" type="text" placeholder="e.g., Grade 9, 6th Grade Math, Trade School Year 1">
+            </label>
+            <label class="field">
+              <span>Teacher / Steward Name</span>
+              <input id="inp-steward" type="text" placeholder="e.g., Ms. Rivera">
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Audience &amp; Accountability Gate</span>
+            <select id="inp-audience">
+              <option value="classroom">Classroom Syllabus (Anti-Slop Gate Enforced — requires teacher stewardship)</option>
+              <option value="commons">Open Commons (Recommended stewardship, flexible sharing)</option>
+              <option value="personal">Personal Research Seed (Unattested draft allowed)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Core Seed Thesis (Why should a student care?)</span>
+            <textarea id="inp-thesis" rows="2" placeholder="One or two inviting sentences connecting this unit to students' real lives…"></textarea>
+          </label>
+
+          <label class="field">
+            <span>Learning Objectives (one per line)</span>
+            <textarea id="inp-objectives" rows="3" placeholder="Explain voltage, current, and resistance with a physical analogy&#10;Calculate safe resistor values using V = I × R&#10;Diagnose series vs. parallel circuit behavior"></textarea>
+          </label>
+
+          <div class="stage-cta-row">
+            <button id="btn-ai-draft-unit" class="btn btn-primary" type="button">🌱 Draft Unit Blueprint with AI</button>
+            <button class="btn" data-goto-step="2" type="button">Continue to Spores →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: Shape Your Spores -->
+      <section class="stage-panel hidden" data-panel="2">
+        <div class="stage-hero stage-hero-split">
+          <div>
+            <div class="stage-eyebrow">MILESTONE 2 OF 6 · SHAPE YOUR SPORES</div>
+            <h1>Curate concepts, trail order &amp; links</h1>
+            <p class="stage-lead">
+              Keep what shines, rewrite in your own voice, or delete anything that doesn't fit your class. Every link you add lights up in 3D Cosmos, Cards, and Overworld!
+            </p>
+          </div>
+          <button id="btn-add-spore" class="btn btn-primary" type="button">+ Add New Spore</button>
+        </div>
+
+        <div id="spore-editor-list" class="spore-editor-list"></div>
+
+        <div class="stage-footer-nav">
+          <button class="btn" data-goto-step="1" type="button">← Back: Seed</button>
+          <button class="btn btn-primary" data-goto-step="3" type="button">Next: Real-World &amp; Comets →</button>
+        </div>
+      </section>
+
+      <!-- STEP 3: Real-World Hooks & Outer-Orbit Factoids -->
+      <section class="stage-panel hidden" data-panel="3">
+        <div class="stage-hero stage-hero-split">
+          <div>
+            <div class="stage-eyebrow">MILESTONE 3 OF 6 · REAL-WORLD BRIDGES &amp; OUTER-ORBIT COMETS</div>
+            <h1>Answer "When will I ever use this?"</h1>
+            <p class="stage-lead">
+              Add surprising <strong>Outer-Orbit Factoids</strong> from neighboring subjects (biology, history, music, trades). In 3D Cosmos they swoop in on icy-cyan comet trajectories to graze your unit's topics!
+            </p>
+          </div>
+          <div class="hero-btn-group">
+            <button id="btn-ai-suggest-factoid" class="btn btn-primary" type="button">✦ Suggest Comet Factoid</button>
+            <button id="btn-add-factoid" class="btn" type="button">+ Blank Factoid</button>
+          </div>
+        </div>
+
+        <div id="factoid-list" class="factoid-list"></div>
+
+        <div class="stage-footer-nav">
+          <button class="btn" data-goto-step="2" type="button">← Back: Spores</button>
+          <button class="btn btn-primary" data-goto-step="4" type="button">Next: Steward Check →</button>
+        </div>
+      </section>
+
+      <!-- STEP 4: Active Stewardship Check (Anti-Slop Gate) -->
+      <section class="stage-panel hidden" data-panel="4">
+        <div class="stage-hero">
+          <div class="stage-eyebrow">MILESTONE 4 OF 6 · ACTIVE STEWARDSHIP (ANTI-SLOP GATE)</div>
+          <h1>Put your human stamp on every spore</h1>
+          <p class="stage-lead">
+            AI does the heavy lifting so you don't drown in prep—but <strong>students deserve a teacher who stands behind every claim</strong>. Add a quick rationale (why it belongs) and answer the 1-minute comprehension check on AI-drafted spores to unlock your green <strong>Steward Verified ✓</strong> badges.
+          </p>
+        </div>
+
+        <div id="steward-checklist" class="steward-checklist"></div>
+
+        <div class="stage-footer-nav">
+          <button class="btn" data-goto-step="3" type="button">← Back: Comets</button>
+          <button class="btn btn-primary" data-goto-step="5" type="button">Next: Syllabus Critic →</button>
+        </div>
+      </section>
+
+      <!-- STEP 5: Bidirectional Syllabus Critic -->
+      <section class="stage-panel hidden" data-panel="5">
+        <div class="stage-hero stage-hero-split">
+          <div>
+            <div class="stage-eyebrow">MILESTONE 5 OF 6 · BIDIRECTIONAL SYLLABUS CRITIC</div>
+            <h1>Spot blind spots before class starts</h1>
+            <p class="stage-lead">
+              Our 5-pillar auditor + AI critic checks your syllabus for missing prerequisites, safety boundaries, and misconceptions. Resolve each gap (or intentionally defer it with a brief note) to climb to <strong>Grade A</strong>.
+            </p>
+          </div>
+          <button id="btn-run-critic" class="btn btn-primary" type="button">🔍 Run Syllabus Critic</button>
+        </div>
+
+        <div id="critic-summary-card" class="critic-summary-card"></div>
+        <div id="gap-list" class="gap-list"></div>
+
+        <div class="stage-footer-nav">
+          <button class="btn" data-goto-step="4" type="button">← Back: Steward Check</button>
+          <button class="btn btn-primary" data-goto-step="6" type="button">Next: Seal &amp; Launch →</button>
+        </div>
+      </section>
+
+      <!-- STEP 6: Post-Quantum Seal, Download & Live Preview -->
+      <section class="stage-panel hidden" data-panel="6">
+        <div class="stage-hero">
+          <div class="stage-eyebrow">MILESTONE 6 OF 6 · POST-QUANTUM SEAL &amp; LAUNCH</div>
+          <h1>Seal your tamper-evident <code>.sporos</code> syllabus</h1>
+          <p class="stage-lead">
+            Generate a zero-lock-in, offline-ready <code>.sporos</code> bundle with SHA-256 checksums, baked offline search, <code>stewardship.json</code>, and an authentic <strong>NIST FIPS 205 Post-Quantum (<code>SLH-DSA-SHA2-128f</code>)</strong> seal—then launch it straight into Sporos Viewport!
+          </p>
+        </div>
+
+        <div id="seal-gate-box" class="seal-gate-box"></div>
+
+        <div class="seal-options-card">
+          <h3>Cryptographic Sealing Options</h3>
+          <div class="seal-key-row">
+            <div>
+              <strong>Post-Quantum Steward Key (NIST FIPS 205 SLH-DSA-SHA2-128f)</strong>
+              <div id="pqc-key-status" class="muted-sub">Checking local browser keypair…</div>
+            </div>
+            <div class="hero-btn-group">
+              <button id="btn-gen-pqc-key" class="btn" type="button">🔑 Generate New PQC Key</button>
+              <button id="btn-export-pub-key" class="btn btn-ghost hidden" type="button">⬇ Export Public Key</button>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="chk-pqc-seal" type="checkbox" checked>
+            <span>Sign bundle with Post-Quantum <code>SLH-DSA-SHA2-128f</code> (tamper-evident "Throw Away If Seal Broken" protection)</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="chk-passkey-seal" type="checkbox">
+            <span>Also co-seal with passwordless hardware Passkey (Touch ID / Face ID / Windows Hello / YubiKey)</span>
+          </label>
+
+          <div class="stage-cta-row">
+            <button id="btn-build-seal" class="btn btn-primary btn-lg" type="button">🔒 Build &amp; Seal .sporos Bundle</button>
+          </div>
+        </div>
+
+        <div id="seal-result-card" class="seal-result-card hidden">
+          <div class="seal-result-badge">✓ POST-QUANTUM SEALED &amp; VERIFIED</div>
+          <h3 id="seal-result-title"></h3>
+          <div id="seal-result-meta" class="seal-result-meta"></div>
+          <div class="stage-cta-row">
+            <button id="btn-launch-viewport" class="btn btn-primary btn-lg" type="button">🚀 Open Live in Sporos Viewport →</button>
+            <button id="btn-download-sporos" class="btn btn-lg" type="button">⬇ Download .sporos File</button>
+          </div>
+        </div>
+
+        <div class="stage-footer-nav">
+          <button class="btn" data-goto-step="5" type="button">← Back: Syllabus Critic</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- AI Backend Configuration Modal (Local AI Hub / BYOK / Offline Coach) -->
+  <div id="ai-modal" class="germ-modal hidden" role="dialog" aria-modal="true" aria-labelledby="ai-modal-heading">
+    <div class="germ-modal-card">
+      <div class="germ-modal-header">
+        <h3 id="ai-modal-heading">AI Teacher's Assistant Backend</h3>
+        <button id="btn-close-ai-modal" class="btn btn-ghost" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="muted-sub" style="margin-top:0;">
+        Sporos Germinator is 100% vendor-neutral. Connect your school's local Lenovo/NVIDIA inference hub (Ollama, LM Studio, vLLM), bring your own OpenAI-compatible API, or use the built-in Offline Guided Coach with zero setup.
+      </p>
+
+      <div class="ai-mode-grid" role="radiogroup" aria-label="AI Mode">
+        <label class="ai-mode-option">
+          <input type="radio" name="ai-mode" value="offline-coach" checked>
+          <div>
+            <strong>Zero-Setup Offline Guided Coach</strong>
+            <small>Works immediately on GitHub Pages with no server or API key.</small>
+          </div>
+        </label>
+        <label class="ai-mode-option">
+          <input type="radio" name="ai-mode" value="local-hub">
+          <div>
+            <strong>Local School AI Hub / Ollama / LM Studio</strong>
+            <small>100% on-premises LAN inference — zero student or teacher data leaves campus.</small>
+          </div>
+        </label>
+        <label class="ai-mode-option">
+          <input type="radio" name="ai-mode" value="byok">
+          <div>
+            <strong>BYOK OpenAI-Compatible API</strong>
+            <small>Any custom /v1/chat/completions endpoint (API key stays in memory only).</small>
+          </div>
+        </label>
+      </div>
+
+      <div id="ai-endpoint-fields" class="ai-endpoint-fields hidden">
+        <label class="field">
+          <span>OpenAI-Compatible Base URL</span>
+          <input id="inp-ai-url" type="url" placeholder="http://localhost:11434/v1">
+        </label>
+        <label class="field">
+          <span>Model Name</span>
+          <input id="inp-ai-model" type="text" placeholder="qwen2.5:14b">
+        </label>
+        <label class="field" id="ai-key-field">
+          <span>API Key (Optional for local Ollama · Session-only, never saved to disk)</span>
+          <input id="inp-ai-key" type="password" placeholder="sk-…">
+        </label>
+      </div>
+
+      <div id="ai-test-output" class="ai-test-output hidden"></div>
+
+      <div class="germ-modal-footer">
+        <button id="btn-test-ai" class="btn" type="button">Test Connection</button>
+        <button id="btn-save-ai" class="btn btn-primary" type="button">Save AI Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="germ-toast" class="germ-toast hidden" role="status"></div>
+
+  <script type="module" src="germinator.js"></script>
+</body>
+</html>

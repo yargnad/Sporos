@@ -14,7 +14,7 @@ set -euo pipefail
 
 APP_NAME="Sporos Viewport"
 APP_SLUG="sporos-viewport"
-APP_VERSION="0.6.0"
+APP_VERSION="0.7.0"
 REPO="${SPOROS_REPO:-yargnad/Sporos}"
 REF="${SPOROS_REF:-main}"
 ARCHIVE_SOURCE="${SPOROS_ARCHIVE_URL:-https://github.com/${REPO}/releases/latest/download/sporos-viewport.zip}"

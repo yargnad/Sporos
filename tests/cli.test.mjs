@@ -435,3 +435,61 @@ test('outer-orbit sporos:factoids[] are preserved in packed .sporos manifests', 
   const geoManifest = JSON.parse(geoEntries.get('manifest.json').data.toString('utf8'));
   assert.ok(Array.isArray(geoManifest['sporos:factoids']) && geoManifest['sporos:factoids'].length >= 2);
 });
+
+test('browser Germinator packager produces strict CLI-valid, PQC-sealed, Steward-Verified classroom .sporos bundles', async () => {
+  const { buildAndSealSporosBundle, generateStewardPqcKey, extractPublicKeyRecord } = await import('../viewport/packager.js');
+  const { STARTER_BLUEPRINTS } = await import('../viewport/ai-engine.js');
+  const tmp = makeTmpDir();
+  try {
+    const bp = structuredClone(STARTER_BLUEPRINTS[0]);
+    const draft = {
+      title: bp.label,
+      subject: bp.subject,
+      gradeLevel: bp.gradeLevel,
+      stewardName: 'Ms. Rivera',
+      audience: 'classroom',
+      thesis: bp.thesis,
+      learningObjectives: bp.learningObjectives,
+      spores: bp.spores.map((s) => ({
+        ...s,
+        rationale: s.rationale || 'Reviewed and customized for Grade 9 electrical lab safety and clarity.',
+        ...(s.layer === 'probabilistic'
+          ? {
+              comprehensionCheck: {
+                ...s.comprehensionCheck,
+                humanResponse: 'Decreasing resistance at fixed voltage multiplies current I = V/R, which risks overheating wire or popping an unprotected LED.',
+                status: 'passed',
+              },
+            }
+          : {}),
+      })),
+      factoids: bp.factoids,
+      gaps: bp.gaps.map((g) => ({
+        ...g,
+        status: 'addressed',
+        resolutionNote: 'Addressed explicitly during our supervised 9V benchtop safety briefing.',
+      })),
+      aiModelLabel: 'sporos-germinator:offline-coach',
+    };
+
+    const pqcKey = await generateStewardPqcKey('Ms. Rivera Browser Steward Key');
+    const built = await buildAndSealSporosBundle(draft, { pqcKey });
+    assert.equal(built.pqcSealed, true);
+    assert.equal(built.audit.grade, 'A');
+    assert.equal(built.audit.classroomGatePassed, true);
+
+    const outPath = path.join(tmp, built.filename);
+    const trustedPath = path.join(tmp, 'trusted.json');
+    fs.writeFileSync(outPath, built.zipBytes);
+    fs.writeFileSync(trustedPath, JSON.stringify({ schemaVersion: '0.4', keys: [extractPublicKeyRecord(pqcKey)] }, null, 2));
+
+    const val = validateBundle(outPath, { trustedKeysPath: trustedPath, strict: true });
+    assert.equal(val.valid, true, `Browser-packed bundle failed strict CLI verify: ${val.errors.join('; ')}`);
+    assert.equal(val.sealStatus, 'verified-pqc-trusted');
+    assert.equal(val.audit.stewardStatus, 'steward-verified');
+    assert.equal(val.audit.classroomGatePassed, true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+

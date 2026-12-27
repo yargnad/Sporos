@@ -1,10 +1,15 @@
-// Sporos Viewport Offline Service Worker (v0.6.0)
-const CACHE_NAME = 'sporos-viewport-v0.6.0';
+// Sporos Viewport & Germinator Offline Service Worker (v0.7.0)
+const CACHE_NAME = 'sporos-viewport-v0.7.0';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './germinator.html',
+  './germinator.css',
+  './germinator.js',
+  './packager.js',
+  './ai-engine.js',
   './themes.js',
   './zip-reader.js',
   './pqc-slh-dsa.js',

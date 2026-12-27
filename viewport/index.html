@@ -36,11 +36,12 @@
       </div>
       <h1>Sporos Viewport</h1>
       <p class="title-subtitle">
-        A knowledge-first, post-quantum tamper-evident offline viewport. Drop any <code>.sporos</code> bundle onto the tabletop—or open the PQC-sealed classroom syllabus.
+        A knowledge-first, post-quantum tamper-evident teaching &amp; learning ecosystem. <strong>Students</strong> explore sealed <code>.sporos</code> syllabi offline—<strong>Teachers</strong> craft them in <strong>Sporos Germinator</strong>.
       </p>
       <div class="title-actions">
-        <button id="btn-open-genesis" class="btn btn-primary" type="button">Explore genesis.sporos</button>
-        <button id="btn-demo-relations" class="btn" type="button">Geometry ↔ Everyday Life</button>
+        <button id="btn-demo-relations" class="btn btn-primary" type="button">Explore Classroom Syllabus</button>
+        <a id="btn-open-germinator-welcome" class="btn btn-germinator" href="./germinator.html">🌱 Create a Syllabus (Germinator)</a>
+        <button id="btn-open-genesis" class="btn" type="button">Explore genesis.sporos</button>
         <button id="btn-run-attract" class="btn" type="button">Attract Demo</button>
         <label class="btn" for="file-input">Open .sporos…</label>
       </div>
@@ -55,7 +56,7 @@
   <header class="topbar" aria-label="Viewport Controls">
     <div class="topbar-group topbar-left">
       <div class="bundle-brand">
-        <button id="btn-brand-update" class="brand-logo-btn" type="button" title="Sporos Viewport v0.6.0 — click for updates, PWA install, or desktop one-liners" aria-label="Sporos Viewport version, updates, and install">
+        <button id="btn-brand-update" class="brand-logo-btn" type="button" title="Sporos Viewport v0.7.0 — click for updates, PWA install, or desktop one-liners" aria-label="Sporos Viewport version, updates, and install">
           <img class="brand-logo-img" src="./icon.svg" alt="Sporos" width="26" height="26">
           <span id="brand-update-badge" class="brand-update-badge hidden" aria-hidden="true">↑</span>
         </button>
@@ -121,6 +122,7 @@
         </div>
       </div>
     </div>
+    <a id="link-germinator-dock" class="dock-germinator" href="./germinator.html" title="Open Sporos Germinator — guided AI Teacher's Assistant for creating sealed .sporos syllabi">🌱 Germinator Studio</a>
     <div id="cosmos-controls" class="cosmos-controls hidden" role="group" aria-label="3D Cosmos Engine Controls">
       <button id="btn-engine-webgl" class="cosmos-pill-btn active" type="button" title="Hardware WebGL2 3D Shaders">WebGL2</button>
       <button id="btn-engine-2d" class="cosmos-pill-btn" type="button" title="Zero-WebGL Canvas2D Projected 3D">2D-3D</button>
@@ -258,7 +260,7 @@
           <div>
             <h3 id="upd-heading">Sporos Viewport</h3>
             <div class="update-ver-row">
-              <span id="upd-version-pill" class="upd-pill">v0.6.0</span>
+              <span id="upd-version-pill" class="upd-pill">v0.7.0</span>
               <span id="upd-status-pill" class="upd-pill upd-pill-ok">Checking for updates…</span>
             </div>
           </div>

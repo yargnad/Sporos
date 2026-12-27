@@ -25,6 +25,7 @@ import {
   validateCustomSkin,
   exportActiveThemeJson,
 } from './themes.js';
+import { loadHandoffBundleForViewport } from './packager.js';
 
 const glCanvas = document.getElementById('cosmos-gl-canvas');
 const canvas = document.getElementById('tabletop-canvas');
@@ -134,7 +135,7 @@ const dom = {
   dropVeil: document.getElementById('drop-veil'),
 };
 
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.7.0';
 
 const physics = new SporePhysics();
 const overworld = new OverworldRenderer();
@@ -3052,6 +3053,28 @@ async function bootViewport() {
       state.trustedInstitution = reg.institution || 'Pinned Institution Registry';
     }
   } catch { /* optional offline registry */ }
+
+  // 1-Click Live Handoff from Sporos Germinator Studio
+  const fromGerminator = new URLSearchParams(window.location.search).get('from') === 'germinator';
+  if (fromGerminator) {
+    try {
+      const handoff = await loadHandoffBundleForViewport();
+      if (handoff?.bytes) {
+        if (handoff.publicKeyRecord && !state.trustedKeys.some((k) => k.keyId === handoff.publicKeyRecord.keyId)) {
+          state.trustedKeys.push(handoff.publicKeyRecord);
+        }
+        dismissTitleScreen();
+        const bytes = handoff.bytes instanceof Uint8Array ? handoff.bytes : new Uint8Array(handoff.bytes);
+        const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        await addSporosBuffer(ab, handoff.filename || 'germinator-unit.sporos', { replace: true, switchView: 'cards' });
+        showToast(`Opened "${handoff.filename}" directly from Sporos Germinator — switch to Cosmos to see your comets!`);
+        setTimeout(() => checkForViewportUpdate({ silent: true }), 1800);
+        return;
+      }
+    } catch (err) {
+      console.warn('Could not load Germinator handoff bundle:', err);
+    }
+  }
 
   try {
     await fetchAndAddBundled('genesis.sporos', { replace: true, switchView: 'spill' });

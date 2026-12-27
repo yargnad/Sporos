@@ -1,10 +1,10 @@
 # Sporos (`.sporos`)
 
-**A knowledge-first, post-quantum tamper-evident offline file format and glass-box visual Viewport.**
+**A teacher-first, post-quantum tamper-evident offline syllabus format, AI Teacher's Assistant (`Sporos Germinator`), and skinnable visual `Sporos Viewport`.**
 
-Double-click a `.sporos` file and a topic physically spills across your screen—clickable sources, audio seeds, collectible knowledge cards, 16-bit Overworld islands, or a 3D Astronomical Cosmos—with **NIST FIPS 205 Post-Quantum** seals and per-user profile notes overlaid at load time. Point an AI agent at the exact same file and it ingests `PRIME.md` and `corpus/` with zero parsing overhead and zero link rot.
+Built as a first-class **student & teacher knowledge ecosystem**: **Teachers** use **[Sporos Germinator](https://yargnad.github.io/Sporos/germinator.html)** to turn any topic or lesson seed into an audited, steward-verified, Post-Quantum-sealed `.sporos` syllabus with checklists, live completeness scoring, and ethical AI hand-holding—freeing overworked educators from tedious prep without handing classrooms over to unverified AI slop. **Students** open sealed `.sporos` files in the passive, zero-login **[Sporos Viewport](https://yargnad.github.io/Sporos/)**—exploring concepts as Collectible Cards, 16-Bit Overworld islands, a 3D Cosmos with grazing outer-orbit factoid comets, or Spore Spill—with personal study notes stored locally per user profile.
 
-> *Sporos* (Greek: **σπόρος**, *seed*) — born from the [Heinzel](docs/heinzel-concept.md) night-shift idea capture workflow and designed as an open, zero-lock-in container for human research, open-source salvage, and offline-first technical schools & classrooms.
+> *Sporos* (Greek: **σπόρος**, *seed*) — an open, zero-lock-in archival format for teaching, learning, and human research (with future downstream capture devices like [Heinzel](docs/heinzel-concept.md) feeding straight into `.sporos`).
 
 ---
 
@@ -18,8 +18,10 @@ Double-click a `.sporos` file and a topic physically spills across your screen�
 
 ## Instant Launch & One-Line Installers (Zero App Store · Works Offline)
 
-- **Use Online or Install as an Offline PWA (Mac, Windows, Linux, iOS, Android, Chromebooks):**
-  Open **[https://yargnad.github.io/Sporos/](https://yargnad.github.io/Sporos/)** — works immediately in any browser, caches completely offline via Service Worker, registers `.sporos` file handling, and lets you install directly to your desktop/dock with **no app store gatekeeping**. Click the **Sporos logo** in the top-left corner at any time to check for updates (it lights up with a glowing **`↑`** badge when a newer version is available) or install the app.
+- **Sporos Viewport (Students & Readers — Online / Offline PWA):**
+  Open **[https://yargnad.github.io/Sporos/](https://yargnad.github.io/Sporos/)** — installable directly to your desktop/dock with **no app store gatekeeping**, custom Look & Feel skins (`Sunlit Studio`, `Pixel Toybox`, `Field Journal`, `Sticker Pop`, `Obsidian Amber`, `Chalkboard Hi-Con` + custom `.sporos-theme.json`), and a glowing **`↑`** update indicator on the top-left Sporos logo.
+- **Sporos Germinator (Teachers & Syllabus Authors — Guided AI Studio):**
+  Open **[https://yargnad.github.io/Sporos/germinator.html](https://yargnad.github.io/Sporos/germinator.html)** — 6-milestone guided workflow with Local AI Hub (Ollama / LM Studio / campus Lenovo GPU), optional BYOK API, or instant **Zero-Setup Offline Guided Coach**, live 5-pillar syllabus grader, browser Post-Quantum sealing, and 1-click **"Open Live in Sporos Viewport"**.
 - **macOS & Linux One-Liner (Zero Build Tools · No Node/npm Required):**
   ```bash
   curl -fsSL https://raw.githubusercontent.com/yargnad/Sporos/main/install.sh | bash
@@ -37,14 +39,15 @@ Double-click a `.sporos` file and a topic physically spills across your screen�
 
 | Component | Role | Status |
 | --- | --- | --- |
-| **`.sporos` Format (`spec/`)** | Open container spec, RO-Crate JSON-LD manifest, inter-Sporos foreign keys (`bundleId`, `linkedBundles`, `transmutation`), **Outer-Orbit Factoids (`sporos:factoids[]`)**, glass-box `stewardship.json` human attestation, **Post-Quantum & Passkey `seal.json`**, `PRIME.md`, `attract.json`, per-user profile `.sporos.notes`, and LAN sync protocol. | v0.5 Draft |
-| **Post-Quantum Crypto (`lib/pqc-slh-dsa.mjs`)** | Zero-dependency **NIST FIPS 205 `SLH-DSA-SHA2-128f`** stateless pure-SHA-256 Post-Quantum signatures shared identically between Node CLI and browser **Sporos Viewport** (~35 ms offline verify). | v0.5 Working |
-| **Sporos CLI (`cli/sporos.mjs`)** | Zero-dependency Node.js packager, validator, inspector, relational `graph` resolver, pedagogical `audit` + `attest-init` + `--classroom` stewardship gate, and `--pqc-sign` / `--trusted-keys` sealer/verifier. | v0.5 Working |
-| **Example Bundles (`examples/`)** | `genesis.sporos` (`commons`, self-documenting meta-bundle + 16-bit theme) + **PQC-sealed**, steward-verified `classroom` pair `geometry-foundations.sporos` ↔ `everyday-geometry.sporos` (7 live cross-bundle bridges, grazing outer-orbit factoid comets, Grade A 100/100 audit). | v0.5 Built & PQC Sealed |
-| **Sporos Viewport (`viewport/`)** | Free, passive, offline-first **PWA** & desktop viewer with **Spore Spill**, **Collectible Cards**, **16-Bit Overworld**, **3D Cosmos** (**WebGL2** + **Canvas2D 3D** + **Outer-Orbit Grazing Factoid Comets**), **SQL Schema**, **Logo Update-Available Indicator**, **Broken-Seal Quarantine**, **NIST FIPS 205 PQC** + **Passkey** verification, **Per-User Profile Spore Notes**, **X-Ray Mode**, offline search, **Copy PRIME**, and **Whiteboard** sidecars. | v0.5 Live |
-| **One-Line Installers (`install.sh`, `install.ps1`)** | Zero-dependency per-OS desktop installers (macOS `.app` bundle, Linux `.desktop`, Windows `.NET HttpListener` + shortcuts) alongside the zero-app-store online/offline PWA. | v0.5 Live |
+| **Sporos Germinator (`viewport/germinator.html`)** | Guided 6-milestone **AI Teacher's Assistant & Syllabus Studio**: starter blueprints, concept/trail/link curation, outer-orbit factoid comets, **Active Stewardship Check** (teacher rationale + 1-min comprehension Q&A), bidirectional **Syllabus Critic**, browser **NIST FIPS 205 PQC** + Passkey sealing, and 1-click launch into Viewport. Supports Local AI Hub (Ollama/LM Studio/vLLM), BYOK API, and Zero-Setup Offline Coach. | v0.7 Live |
+| **Sporos Viewport (`viewport/`)** | Free, passive, offline-first **PWA** & desktop viewer with **Skinnable Look & Feel Themes** (6 presets + JSON skin import/export), **Spore Spill**, **Collectible Cards**, **16-Bit Overworld**, **3D Cosmos** (**WebGL2** + **Canvas2D 3D** + relationship arcs & **Outer-Orbit Grazing Factoid Comets**), **SQL Schema**, **Broken-Seal Quarantine**, **PQC/Passkey** verification, **Per-User Profile Notes**, **X-Ray Mode**, offline search, and **Whiteboard** sidecars. | v0.7 Live |
+| **`.sporos` Format (`spec/`)** | Open container spec, RO-Crate JSON-LD manifest, inter-Sporos foreign keys (`bundleId`, `linkedBundles`, `transmutation`), **Outer-Orbit Factoids (`sporos:factoids[]`)**, `stewardship.json` human attestation, **Post-Quantum & Passkey `seal.json`**, `PRIME.md`, `attract.json`, per-user `.sporos.notes`, and LAN sync protocol. | v0.7 Draft |
+| **Post-Quantum Crypto (`lib/pqc-slh-dsa.mjs`)** | Zero-dependency **NIST FIPS 205 `SLH-DSA-SHA2-128f`** stateless pure-SHA-256 Post-Quantum signatures shared identically between Node CLI, **Sporos Germinator**, and **Sporos Viewport**. | v0.7 Working |
+| **Sporos CLI (`cli/sporos.mjs`)** | Zero-dependency Node.js packager, validator, inspector, relational `graph` resolver, pedagogical `audit` + `attest-init` + `--classroom` gate, and `--pqc-sign` / `--trusted-keys` sealer/verifier. | v0.7 Working |
+| **Example Bundles (`examples/`)** | `genesis.sporos` (`commons`) + **PQC-sealed**, steward-verified `classroom` pair `geometry-foundations.sporos` ↔ `everyday-geometry.sporos` (7 live cross-bundle bridges, grazing outer-orbit comets, Grade A 100/100 audit). | v0.7 Sealed |
+| **One-Line Installers (`install.sh`, `install.ps1`)** | Zero-dependency per-OS desktop installers (macOS `.app`, Linux `.desktop`, Windows `.NET HttpListener` + shortcuts) alongside the zero-app-store online/offline PWA. | v0.7 Live |
 | **School Local AI Hub (`docs/school-hub-architecture.md`)** | On-premises campus LAN architecture (Lenovo SMB server + passive NVIDIA AI GPU) for 1–2 semester tech-school pilots—zero cloud fees, zero student data leaving campus. | Pilot Blueprint |
-| **Heinzel (`docs/heinzel-concept.md`)** | Zero-screen bedside ESP32-S3 capture & voice puck feeding two-phase Night Shift scouting into `.sporos` bundles. | Parked Concept (Next Repo) |
+| **Heinzel (`docs/heinzel-concept.md`)** | Future bedside ESP32-S3 capture & voice puck feeding raw ideas directly into Sporos Germinator. | Next Phase |
 
 ---
 

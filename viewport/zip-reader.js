@@ -534,7 +534,7 @@ async function evaluateStewardshipClient(manifest, entries, spores, stewardship)
         status = 'stale';
         staleCount++;
         if (enforceClassroom) gateErrors.push(`Spore "${id}" changed after verification (stale contentSha256).`);
-      } else if (att.status === 'human-verified' && rationaleOk && (!isAi || compPassed)) {
+      } else if ((att.status === 'human-verified' || att.status === 'human-authored') && rationaleOk && (!isAi || compPassed)) {
         status = 'human-verified';
         verifiedCount++;
         if (isAi) aiComprehensionPassed++;
@@ -573,13 +573,14 @@ async function evaluateStewardshipClient(manifest, entries, spores, stewardship)
     }
   }
 
-  // 5-pillar completeness score (mirrors cli/sporos.mjs)
+  // 5-pillar completeness score (mirrors cli/sporos.mjs + Germinator packager.js)
   const totalSpores = spores.length;
   const p1 = totalSpores > 0 ? Math.round((verifiedCount / totalSpores) * 30) : 0;
 
   const inbound = new Map(spores.map((s) => [s['@id'], 0]));
   const outbound = new Map(spores.map((s) => [s['@id'], 0]));
   let transmutationCount = 0;
+  let localRealWorldLinks = 0;
   for (const s of spores) {
     for (const r of s['sporos:relations'] || []) {
       outbound.set(s['@id'], (outbound.get(s['@id']) || 0) + 1);
@@ -588,6 +589,8 @@ async function evaluateStewardshipClient(manifest, entries, spores, stewardship)
       }
       if (r.targetBundle && (r.transmutation || r.type === 'appliesInRealWorld' || r.type === 'transmutes')) {
         transmutationCount++;
+      } else if (r.transmutation || r.type === 'appliesInRealWorld' || r.type === 'transmutes') {
+        localRealWorldLinks++;
       }
     }
   }
@@ -595,10 +598,14 @@ async function evaluateStewardshipClient(manifest, entries, spores, stewardship)
   const p2 = totalSpores > 0 ? Math.round(((totalSpores - orphans) / totalSpores) * 20) : 0;
 
   const hasLinkedBundles = Array.isArray(manifest['sporos:linkedBundles']) && manifest['sporos:linkedBundles'].length > 0;
+  const factoidCount = Array.isArray(manifest['sporos:factoids']) ? manifest['sporos:factoids'].length : 0;
   let p3 = 5;
   if (hasLinkedBundles && transmutationCount >= 2) p3 = 20;
   else if (hasLinkedBundles && transmutationCount >= 1) p3 = 16;
   else if (hasLinkedBundles || transmutationCount >= 1) p3 = 12;
+  // Credit single-bundle real-world applications & outer-orbit cross-disciplinary factoids
+  const singleBundleGrounding = Math.min(20, Math.min(12, localRealWorldLinks * 6) + Math.min(8, factoidCount * 4));
+  p3 = Math.max(p3, singleBundleGrounding);
 
   const trailCount = spores.filter((s) => Number.isInteger(s['sporos:trailOrder'])).length;
   const objectivesCount = Array.isArray(stewardship?.learningObjectives)
