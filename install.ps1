@@ -22,7 +22,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$AppVersion = "0.5.0"
+$AppVersion = "0.5.1"
 
 function Write-Info($msg) { Write-Host "[sporos] $msg" -ForegroundColor Yellow }
 function Write-Ok($msg)   { Write-Host "[sporos] $msg" -ForegroundColor Green }

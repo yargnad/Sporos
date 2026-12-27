@@ -119,7 +119,7 @@ const dom = {
   dropVeil: document.getElementById('drop-veil'),
 };
 
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 
 const physics = new SporePhysics();
 const overworld = new OverworldRenderer();
@@ -701,8 +701,8 @@ function syncCosmosHud() {
     glCanvas.style.display = (state.view === 'cosmos' && cosmos.engine === 'webgl2') ? 'block' : 'none';
   }
   dom.tabletopHint.textContent = state.view === 'cosmos'
-    ? 'Drag to Orbit (or switch to Pan) · Two-finger scroll / WASD to Pan 3D · Pinch to Zoom · Click star/planet to fly'
-    : 'Drag or two-finger scroll to pan · Pinch to zoom · Double-click empty space for Whiteboard note · Press X for X-Ray';
+    ? 'Drag to Orbit · Space/Shift+Drag, Pan mode, or two-finger scroll to Pan 3D · Pinch or +/- to Zoom · Double-tap blank space for Whiteboard'
+    : 'Drag or two-finger scroll to pan · Pinch or +/- to zoom · Double-tap blank space for Whiteboard note · Press X for X-Ray';
 }
 
 function setView(mode, { silent = false, keepCamera = false } = {}) {
@@ -1474,6 +1474,10 @@ function renderProfileSelect() {
 }
 
 function openWhiteboardAt(worldX, worldY) {
+  state.panning = false;
+  state.draggingNode = null;
+  state.draggingCard = null;
+  state.wbDrawing = false;
   state.pendingWbWorld = { x: worldX, y: worldY };
   state.wbPaths = [];
   dom.wbTitle.value = '';
@@ -1482,7 +1486,20 @@ function openWhiteboardAt(worldX, worldY) {
   dom.wbModal.classList.remove('hidden');
   setTimeout(() => dom.wbTitle.focus(), 30);
 }
-function closeWhiteboard() { dom.wbModal.classList.add('hidden'); }
+function closeWhiteboard() {
+  state.wbDrawing = false;
+  state.panning = false;
+  state.draggingNode = null;
+  state.draggingCard = null;
+  if (document.activeElement && dom.wbModal.contains(document.activeElement)) {
+    document.activeElement.blur();
+  }
+  dom.wbModal.classList.add('hidden');
+}
+
+dom.wbModal.addEventListener('click', (e) => {
+  if (e.target === dom.wbModal) closeWhiteboard();
+});
 
 dom.wbSketch.addEventListener('pointerdown', (e) => {
   state.wbDrawing = true;
@@ -1509,10 +1526,15 @@ dom.wbSketch.addEventListener('pointermove', (e) => {
   const last = dom.wbSketch.lastElementChild;
   if (last) last.setAttribute('d', state.wbCurrentD);
 });
-dom.wbSketch.addEventListener('pointerup', () => {
+dom.wbSketch.addEventListener('pointerup', (e) => {
+  try { dom.wbSketch.releasePointerCapture(e.pointerId); } catch {}
   if (!state.wbDrawing) return;
   state.wbDrawing = false;
   if (state.wbCurrentD) state.wbPaths.push({ d: state.wbCurrentD, stroke: '#e5a246', strokeWidth: 2.5 });
+});
+dom.wbSketch.addEventListener('pointercancel', (e) => {
+  try { dom.wbSketch.releasePointerCapture(e.pointerId); } catch {}
+  state.wbDrawing = false;
 });
 dom.wbClearSketch.addEventListener('click', () => { state.wbPaths = []; dom.wbSketch.innerHTML = ''; });
 dom.wbCancel.addEventListener('click', closeWhiteboard);
@@ -1862,8 +1884,77 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // ============================================================================
-// Pointer, Keyboard, Search & Drag-and-Drop
+// Pointer, Pinch-to-Zoom, 3D Cosmos Pan, Double-Tap Whiteboard & Keyboard
 // ============================================================================
+const activeTouchPointers = new Map(); // pointerId -> { x, y }
+let lastTouchPinchDist = 0;
+let lastTouchMid = null;
+let lastGestureScale = 1;
+let lastBlankTap = { time: 0, x: 0, y: 0 };
+let lastWhiteboardOpenAt = 0;
+let capturedPointerId = null;
+
+function zoomAtScreenPoint(factor, sx, sy) {
+  if (!Number.isFinite(factor) || factor <= 0) return;
+  if (state.view === 'cosmos') {
+    // factor > 1 means zoom IN (smaller camera distance)
+    cosmos.zoomBy(1 / factor);
+  } else {
+    const oldZoom = state.camera.targetZoom;
+    const newZoom = Math.max(0.35, Math.min(2.8, oldZoom * factor));
+    const wx = (sx - width / 2 - state.camera.targetX) / oldZoom;
+    const wy = (sy - height / 2 - state.camera.targetY) / oldZoom;
+    state.camera.targetZoom = newZoom;
+    state.camera.targetX = sx - width / 2 - wx * newZoom;
+    state.camera.targetY = sy - height / 2 - wy * newZoom;
+  }
+}
+
+function isBlankCanvasPoint(sx, sy) {
+  const w = screenToWorld(sx, sy);
+  if (state.view === 'cosmos') {
+    return !cosmos.hitTest(sx, sy, null) && !cosmos.hitTestPortal(sx, sy);
+  }
+  if (state.view === 'cards') {
+    return !cardsView.hitTest(w.x, w.y, state) && !cardsView.hitTestPortal(w.x, w.y);
+  }
+  if (state.view === 'relations') {
+    return (
+      !relations.hitTestRow(w.x, w.y) &&
+      !relations.hitTestHeader(w.x, w.y) &&
+      !relations.hitTestBridge(w.x, w.y) &&
+      !relations.hitTestPortalAction(w.x, w.y)
+    );
+  }
+  if (state.view === 'overworld') {
+    return !overworld.hitTest(w.x, w.y) && !overworld.hitTestPortal(w.x, w.y) && !hitTestDraft(w.x, w.y);
+  }
+  return !physics.hitTest(w.x, w.y) && !hitTestSpillPortal(w.x, w.y) && !hitTestDraft(w.x, w.y);
+}
+
+function tryOpenWhiteboardAtScreen(sx, sy) {
+  if (state.bundles.length === 0 || state.titleVisible) return false;
+  if (!dom.wbModal.classList.contains('hidden')) return false;
+  const now = performance.now();
+  if (now - lastWhiteboardOpenAt < 450) return false;
+  if (!isBlankCanvasPoint(sx, sy)) return false;
+
+  lastWhiteboardOpenAt = now;
+  lastBlankTap = { time: 0, x: 0, y: 0 };
+  stopAttractMode();
+  const w = screenToWorld(sx, sy);
+  openWhiteboardAt(w.x, w.y);
+  return true;
+}
+
+function clearPointerCaptureSafe(pointerId) {
+  if (pointerId === null || pointerId === undefined) return;
+  try {
+    if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+  } catch { /* ignore */ }
+  if (capturedPointerId === pointerId) capturedPointerId = null;
+}
+
 function hitTestDraft(worldX, worldY) {
   for (let i = state.draftSpores.length - 1; i >= 0; i--) {
     const d = state.draftSpores[i];
@@ -1891,16 +1982,36 @@ canvas.addEventListener('pointerdown', (e) => {
   const sy = e.clientY - rect.top;
   const w = screenToWorld(sx, sy);
 
+  if (e.pointerType === 'touch') {
+    activeTouchPointers.set(e.pointerId, { x: sx, y: sy });
+    if (activeTouchPointers.size === 2) {
+      const pts = [...activeTouchPointers.values()];
+      lastTouchPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      lastTouchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      state.panning = false;
+      state.draggingNode = null;
+      state.draggingCard = null;
+      return;
+    }
+  }
+
   state.pointerMoved = false;
   state.pointerDownPos = { x: sx, y: sy };
   state.lastPointerPos = { x: sx, y: sy };
+  state.activePointerId = e.pointerId;
+  state.dragPanInCosmos =
+    state.cosmosDragMode === 'pan' ||
+    e.shiftKey ||
+    e.altKey ||
+    Boolean(state.spaceHeld) ||
+    e.button === 2 ||
+    e.button === 1;
 
   if (state.view === 'relations') {
     const hdr = relations.hitTestHeader(w.x, w.y);
     if (hdr) {
       state.draggingCard = hdr;
       state.cardDragOffset = { x: w.x - hdr.x, y: w.y - hdr.y };
-      canvas.setPointerCapture(e.pointerId);
       return;
     }
   } else if (state.view === 'spill') {
@@ -1908,13 +2019,11 @@ canvas.addEventListener('pointerdown', (e) => {
     if (hit) {
       state.draggingNode = hit;
       hit.dragging = true;
-      canvas.setPointerCapture(e.pointerId);
       return;
     }
   }
 
   state.panning = true;
-  canvas.setPointerCapture(e.pointerId);
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -1924,8 +2033,42 @@ canvas.addEventListener('pointermove', (e) => {
   state.pointerScreenPos = { x: sx, y: sy };
   const w = screenToWorld(sx, sy);
 
+  // Two-finger touchscreen pinch-to-zoom + pan
+  if (e.pointerType === 'touch' && activeTouchPointers.has(e.pointerId)) {
+    activeTouchPointers.set(e.pointerId, { x: sx, y: sy });
+    if (activeTouchPointers.size === 2) {
+      const pts = [...activeTouchPointers.values()];
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      if (lastTouchPinchDist > 4 && dist > 4) {
+        zoomAtScreenPoint(dist / lastTouchPinchDist, mid.x, mid.y);
+      }
+      if (lastTouchMid) {
+        const mdx = mid.x - lastTouchMid.x;
+        const mdy = mid.y - lastTouchMid.y;
+        if (state.view === 'cosmos') cosmos.panBy(mdx, mdy);
+        else {
+          state.camera.x += mdx;
+          state.camera.y += mdy;
+          state.camera.targetX = state.camera.x;
+          state.camera.targetY = state.camera.y;
+        }
+      }
+      lastTouchPinchDist = dist;
+      lastTouchMid = mid;
+      return;
+    }
+  }
+
   if (Math.hypot(sx - state.pointerDownPos.x, sy - state.pointerDownPos.y) > 4) {
     state.pointerMoved = true;
+    // Capture pointer only once an actual drag begins so bare double-taps never lose dblclick
+    if ((state.panning || state.draggingNode || state.draggingCard) && capturedPointerId !== e.pointerId) {
+      try {
+        canvas.setPointerCapture(e.pointerId);
+        capturedPointerId = e.pointerId;
+      } catch { /* ignore */ }
+    }
   }
 
   if (state.draggingCard) {
@@ -1941,7 +2084,14 @@ canvas.addEventListener('pointermove', (e) => {
     const dx = sx - state.lastPointerPos.x;
     const dy = sy - state.lastPointerPos.y;
     if (state.view === 'cosmos') {
-      const usePan = state.cosmosDragMode === 'pan' || e.shiftKey || e.buttons === 2 || e.buttons === 4;
+      const usePan =
+        state.dragPanInCosmos ||
+        state.cosmosDragMode === 'pan' ||
+        e.shiftKey ||
+        e.altKey ||
+        Boolean(state.spaceHeld) ||
+        Boolean(e.buttons & 2) ||
+        Boolean(e.buttons & 4);
       if (usePan) cosmos.panBy(dx, dy);
       else cosmos.orbitBy(dx, dy);
     } else {
@@ -1962,7 +2112,7 @@ canvas.addEventListener('pointermove', (e) => {
     const bodyHit = cosmos.hitTest(sx, sy, state.hoveredKey);
     const portalHit = !bodyHit ? cosmos.hitTestPortal(sx, sy) : null;
     nextKey = (bodyHit && (bodyHit.entity || bodyHit.factoid)) ? bodyHit.key : null;
-    pointerCursor = (bodyHit || portalHit) ? 'pointer' : (state.cosmosDragMode === 'pan' ? 'move' : 'grab');
+    pointerCursor = (bodyHit || portalHit) ? 'pointer' : ((state.cosmosDragMode === 'pan' || state.spaceHeld) ? 'move' : 'grab');
   } else if (state.view === 'cards') {
     const cardHit = cardsView.hitTest(w.x, w.y, state);
     const portalHit = !cardHit ? cardsView.hitTestPortal(w.x, w.y) : null;
@@ -2007,11 +2157,40 @@ canvas.addEventListener('pointerleave', () => {
   updateTransmutationBar();
 });
 
+function resetDragState(pointerId) {
+  clearPointerCaptureSafe(pointerId);
+  activeTouchPointers.delete(pointerId);
+  if (activeTouchPointers.size < 2) {
+    lastTouchPinchDist = 0;
+    lastTouchMid = null;
+  }
+  if (state.draggingNode) {
+    state.draggingNode.dragging = false;
+    state.draggingNode = null;
+  }
+  state.draggingCard = null;
+  state.panning = false;
+  state.dragPanInCosmos = false;
+}
+
+canvas.addEventListener('pointercancel', (e) => {
+  resetDragState(e.pointerId);
+});
+
 canvas.addEventListener('pointerup', async (e) => {
   const rect = canvas.getBoundingClientRect();
   const sx = e.clientX - rect.left;
   const sy = e.clientY - rect.top;
   const w = screenToWorld(sx, sy);
+
+  clearPointerCaptureSafe(e.pointerId);
+  if (e.pointerType === 'touch') {
+    activeTouchPointers.delete(e.pointerId);
+    if (activeTouchPointers.size < 2) {
+      lastTouchPinchDist = 0;
+      lastTouchMid = null;
+    }
+  }
 
   if (state.draggingCard) { state.draggingCard = null; return; }
   if (state.draggingNode) {
@@ -2024,7 +2203,17 @@ canvas.addEventListener('pointerup', async (e) => {
 
   if (state.panning) {
     state.panning = false;
-    if (!state.pointerMoved) {
+    state.dragPanInCosmos = false;
+    if (!state.pointerMoved && e.button === 0) {
+      // Trackpad-friendly double-tap detector on blank space (works every single time!)
+      const now = performance.now();
+      const isSecondBlankTap =
+        now - lastBlankTap.time < 380 &&
+        Math.hypot(sx - lastBlankTap.x, sy - lastBlankTap.y) <= 28;
+      if (isSecondBlankTap && tryOpenWhiteboardAtScreen(sx, sy)) {
+        return;
+      }
+
       if (state.view === 'cosmos') {
         const bodyHit = cosmos.hitTest(sx, sy, state.hoveredKey);
         if (bodyHit) {
@@ -2040,12 +2229,14 @@ canvas.addEventListener('pointerup', async (e) => {
         }
         const pHit = cosmos.hitTestPortal(sx, sy);
         if (pHit) { await loadCompanionPortal(pHit.portal); return; }
+        lastBlankTap = { time: now, x: sx, y: sy };
         closeDrawer();
       } else if (state.view === 'cards') {
         const cardHit = cardsView.hitTest(w.x, w.y, state);
         if (cardHit) { focusSpore(cardHit.id, { bundleId: cardHit.bundleId }); return; }
         const pHit = cardsView.hitTestPortal(w.x, w.y);
         if (pHit) { await loadCompanionPortal(pHit.portal); return; }
+        lastBlankTap = { time: now, x: sx, y: sy };
         closeDrawer();
       } else if (state.view === 'relations') {
         const rowHit = relations.hitTestRow(w.x, w.y);
@@ -2058,6 +2249,7 @@ canvas.addEventListener('pointerup', async (e) => {
         if (bridgeHit) { state.selectedBridgeId = bridgeHit.id; state.selectedKey = null; updateTransmutationBar(); return; }
         const pHit = relations.hitTestPortalAction(w.x, w.y);
         if (pHit) { await loadCompanionPortal(pHit); return; }
+        lastBlankTap = { time: now, x: sx, y: sy };
         closeDrawer();
       } else if (state.view === 'overworld') {
         const lmHit = overworld.hitTest(w.x, w.y);
@@ -2065,65 +2257,102 @@ canvas.addEventListener('pointerup', async (e) => {
         const pHit = overworld.hitTestPortal(w.x, w.y);
         if (pHit) { await loadCompanionPortal(pHit.portal); return; }
         const draftHit = hitTestDraft(w.x, w.y);
-        if (draftHit) openDrawerForDraft(draftHit);
+        if (draftHit) { openDrawerForDraft(draftHit); return; }
+        lastBlankTap = { time: now, x: sx, y: sy };
       } else {
         const hit = physics.hitTest(w.x, w.y);
         if (hit) { focusSpore(hit.id, { bundleId: hit.bundleId }); return; }
         const pHit = hitTestSpillPortal(w.x, w.y);
         if (pHit) { await loadCompanionPortal(pHit.portal); return; }
         const draftHit = hitTestDraft(w.x, w.y);
-        if (draftHit) openDrawerForDraft(draftHit);
+        if (draftHit) { openDrawerForDraft(draftHit); return; }
+        lastBlankTap = { time: now, x: sx, y: sy };
       }
     }
   }
 });
 
 canvas.addEventListener('dblclick', (e) => {
-  if (state.bundles.length === 0 || state.view === 'relations' || state.view === 'cards' || state.view === 'cosmos') return;
-  stopAttractMode();
   const rect = canvas.getBoundingClientRect();
-  const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-  const hit = state.view === 'overworld' ? overworld.hitTest(w.x, w.y) : physics.hitTest(w.x, w.y);
-  if (!hit && !hitTestDraft(w.x, w.y)) openWhiteboardAt(w.x, w.y);
+  tryOpenWhiteboardAtScreen(e.clientX - rect.left, e.clientY - rect.top);
 });
 
-canvas.addEventListener('wheel', (e) => {
+// Native Safari macOS trackpad pinch-to-zoom support
+canvas.addEventListener('gesturestart', (e) => {
   e.preventDefault();
+  lastGestureScale = e.scale || 1;
+}, { passive: false });
+
+canvas.addEventListener('gesturechange', (e) => {
+  e.preventDefault();
+  stopAttractMode();
+  const scale = e.scale || 1;
+  const ratio = lastGestureScale > 0 ? scale / lastGestureScale : 1;
+  lastGestureScale = scale;
+  const rect = canvas.getBoundingClientRect();
+  const sx = (e.clientX ? e.clientX - rect.left : width / 2);
+  const sy = (e.clientY ? e.clientY - rect.top : height / 2);
+  zoomAtScreenPoint(ratio, sx, sy);
+}, { passive: false });
+
+function handleViewportWheel(e) {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+
   const modeScale = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 320 : 1);
   const dx = e.deltaX * modeScale;
   const dy = e.deltaY * modeScale;
 
-  // Deadzone: ignore tiny sub-pixel trackpad brush noise on MacBook Pro trackpads
-  if (Math.hypot(dx, dy) < 1.2) return;
+  // 1. Check pinch-to-zoom FIRST with ZERO deadzone!
+  // On 120Hz MacBook Pro M3 Chrome trackpads, pinch fires wheel with ctrlKey=true
+  // and very small fractional deltaY (often 0.2 - 1.1px per frame).
+  const isPinch = e.ctrlKey || e.metaKey;
+  if (isPinch) {
+    if (dy === 0) return;
+    stopAttractMode();
+    const clamped = Math.max(-120, Math.min(120, dy));
+    const factor = Math.exp(-clamped * 0.012);
+    zoomAtScreenPoint(factor, sx, sy);
+    return;
+  }
+
+  // Tiny noise floor for non-pinch scroll
+  if (Math.hypot(dx, dy) < 0.15) return;
   stopAttractMode();
 
-  // Distinguish macOS trackpad pinch (ctrlKey === true) & discrete mouse wheel
-  // from smooth two-finger trackpad scroll (which pans smoothly like Figma / Maps!)
-  const isPinch = e.ctrlKey || e.metaKey;
+  // 2. Real discrete physical mouse wheel detents (line mode or exact ±100/±120 steps)
+  // zoom smoothly without hijacking fast vertical MacBook trackpad swipes!
   const isDiscreteMouseWheel =
-    !isPinch &&
-    (e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 48 && Math.abs(dy % 1) < 0.001));
+    e.deltaMode !== 0 ||
+    (dx === 0 && Math.abs(dy) >= 100 && (Math.abs(dy % 100) < 0.01 || Math.abs(dy % 120) < 0.01));
 
-  if (isPinch || isDiscreteMouseWheel) {
-    const clamped = Math.max(-75, Math.min(75, dy));
-    const speed = isPinch ? 0.0072 : 0.0018;
-    if (state.view === 'cosmos') {
-      cosmos.zoomBy(Math.exp(clamped * speed));
-    } else {
-      const factor = Math.exp(-clamped * speed);
-      state.camera.targetZoom = Math.max(0.38, Math.min(2.6, state.camera.targetZoom * factor));
-    }
+  if (isDiscreteMouseWheel) {
+    const clamped = Math.max(-120, Math.min(120, dy));
+    const factor = Math.exp(-clamped * 0.0018);
+    zoomAtScreenPoint(factor, sx, sy);
   } else {
-    // Smooth two-finger trackpad pan across 2D or 3D space (never triggers wild zoom!)
-    const panX = Math.max(-65, Math.min(65, dx));
-    const panY = Math.max(-65, Math.min(65, dy));
+    // 3. Smooth two-finger trackpad pan across 2D views AND 3D Cosmos space!
+    const panX = Math.max(-85, Math.min(85, dx));
+    const panY = Math.max(-85, Math.min(85, dy));
     if (state.view === 'cosmos') {
-      cosmos.panBy(-panX * 0.72, -panY * 0.72);
+      cosmos.panBy(-panX * 1.15, -panY * 1.15);
     } else {
-      state.camera.targetX -= panX * 0.85;
-      state.camera.targetY -= panY * 0.85;
+      state.camera.targetX -= panX;
+      state.camera.targetY -= panY;
     }
   }
+}
+
+canvas.addEventListener('wheel', handleViewportWheel, { passive: false });
+
+// Also prevent accidental browser page-zoom when pinching over floating HUD pills
+window.addEventListener('wheel', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  if (e.target === canvas) return;
+  if (e.target.closest?.('.reader-drawer, .xray-panel, .whiteboard-card, .update-card, .broken-seal-card')) return;
+  handleViewportWheel(e);
 }, { passive: false });
 
 // Toolbar & Keyboard bindings
@@ -2273,17 +2502,39 @@ document.addEventListener('click', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
   if (state.attractActive) { stopAttractMode(); return; }
+  if (e.code === 'Space') {
+    e.preventDefault();
+    state.spaceHeld = true;
+    if (state.view === 'cosmos') canvas.style.cursor = 'move';
+    return;
+  }
   const k = e.key.toLowerCase();
   if (k === 'x') setXray(!state.xray);
   else if (e.key === 'Escape') { closeDrawer(); closeWhiteboard(); }
+  else if (e.key === '+' || e.key === '=') zoomAtScreenPoint(1.18, width / 2, height / 2);
+  else if (e.key === '-' || e.key === '_') zoomAtScreenPoint(1 / 1.18, width / 2, height / 2);
   else if (e.key === 'ArrowRight') dom.btnTrailNext.click();
   else if (e.key === 'ArrowLeft') dom.btnTrailPrev.click();
   else if (state.view === 'cosmos') {
-    if (k === 'w') cosmos.panBy(0, 48);
-    else if (k === 's') cosmos.panBy(0, -48);
-    else if (k === 'a') cosmos.panBy(48, 0);
-    else if (k === 'd') cosmos.panBy(-48, 0);
+    if (k === 'w') cosmos.panBy(0, 64);
+    else if (k === 's') cosmos.panBy(0, -64);
+    else if (k === 'a') cosmos.panBy(64, 0);
+    else if (k === 'd') cosmos.panBy(-64, 0);
   }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') {
+    state.spaceHeld = false;
+    if (state.view === 'cosmos' && !state.panning) {
+      canvas.style.cursor = state.cosmosDragMode === 'pan' ? 'move' : 'grab';
+    }
+  }
+});
+
+window.addEventListener('blur', () => {
+  state.spaceHeld = false;
+  resetDragState(capturedPointerId);
 });
 
 dom.fileInput.addEventListener('change', async (e) => {

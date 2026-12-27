@@ -1041,7 +1041,7 @@ export class CosmosView {
   panBy(dx, dy) {
     // True camera-plane panning (accounts for both yaw & pitch so you can freely
     // leave the origin and glide to any vector point or star system in 3D space)
-    const scale = Math.max(0.35, this.cam.dist * 0.00145);
+    const scale = Math.max(0.45, this.cam.dist * 0.00175);
     const cosY = Math.cos(this.cam.yaw);
     const sinY = Math.sin(this.cam.yaw);
     const cosP = Math.cos(this.cam.pitch);
@@ -1061,7 +1061,7 @@ export class CosmosView {
   }
 
   zoomBy(factor) {
-    this.cam.targetDist = Math.max(140, Math.min(2200, this.cam.targetDist * factor));
+    this.cam.targetDist = Math.max(120, Math.min(2600, this.cam.targetDist * factor));
   }
 
   stepOrbits(dtSec, hoveredKey) {
@@ -1091,12 +1091,12 @@ export class CosmosView {
 
   computeCamera(width, height) {
     const c = this.cam;
-    c.yaw += (c.targetYaw - c.yaw) * 0.12;
-    c.pitch += (c.targetPitch - c.pitch) * 0.12;
-    c.dist += (c.targetDist - c.dist) * 0.12;
-    c.tx += (c.targetTx - c.tx) * 0.1;
-    c.ty += (c.targetTy - c.ty) * 0.1;
-    c.tz += (c.targetTz - c.tz) * 0.1;
+    c.yaw += (c.targetYaw - c.yaw) * 0.16;
+    c.pitch += (c.targetPitch - c.pitch) * 0.16;
+    c.dist += (c.targetDist - c.dist) * 0.16;
+    c.tx += (c.targetTx - c.tx) * 0.18;
+    c.ty += (c.targetTy - c.ty) * 0.18;
+    c.tz += (c.targetTz - c.tz) * 0.18;
 
     const eye = [
       c.tx + c.dist * Math.cos(c.pitch) * Math.sin(c.yaw),

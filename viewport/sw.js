@@ -1,5 +1,5 @@
-// Sporos Viewport Offline Service Worker (v0.5.0)
-const CACHE_NAME = 'sporos-viewport-v0.5.0';
+// Sporos Viewport Offline Service Worker (v0.5.1)
+const CACHE_NAME = 'sporos-viewport-v0.5.1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -71,23 +71,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first (no HTTP cache) for HTML navigation with offline cache fallback
-  if (req.mode === 'navigate') {
+  // Network-first (no HTTP cache) with offline fallback for HTML, JS, CSS, and manifests
+  const isCodeAsset =
+    req.mode === 'navigate' ||
+    /\.(html|js|mjs|css|webmanifest)$/i.test(url.pathname);
+
+  if (isCodeAsset) {
     event.respondWith(
       fetch(new Request(req, { cache: 'no-store' }))
         .then((resp) => {
-          if (resp && resp.ok) {
+          if (resp && resp.ok && url.origin === self.location.origin) {
             const copy = resp.clone();
             caches.open(CACHE_NAME).then((c) => c.put(req, copy));
           }
           return resp;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
     );
     return;
   }
 
-  // Stale-while-revalidate for static assets & bundled .sporos files
+  // Stale-while-revalidate for icons & bundled .sporos files
   event.respondWith(
     caches.match(req).then((cached) => {
       const networkFetch = fetch(req)
