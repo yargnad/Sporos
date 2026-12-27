@@ -14,6 +14,8 @@ const FOOTER_H = 26;
 
 const BUNDLE_ACCENTS = ['#5da88c', '#d9774a', '#e5a246', '#6ba3be', '#c78d6b'];
 
+import { getActiveTheme } from './themes.js';
+
 export function sporeKey(bundleId, sporeId) {
   return `${bundleId}::${sporeId}`;
 }
@@ -228,11 +230,13 @@ export class RelationsDiagram {
    * Renders the SSMS-style Data Dictionary & Relationship Map.
    */
   render(ctx, width, height, camera, state) {
+    const activeTheme = getActiveTheme();
+    const pal = activeTheme.canvas;
     ctx.save();
-    // Warm slate-obsidian drafting canvas (distinct from Spore Spill, no harsh grid lines)
+    // Themed drafting canvas
     const bg = ctx.createRadialGradient(width / 2, height * 0.45, 50, width / 2, height * 0.45, Math.max(width, height) * 0.78);
-    bg.addColorStop(0, '#1b1917');
-    bg.addColorStop(1, '#100e0d');
+    bg.addColorStop(0, pal.schemaBg?.[0] || '#1b1917');
+    bg.addColorStop(1, pal.schemaBg?.[1] || '#100e0d');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
 
@@ -268,7 +272,7 @@ export class RelationsDiagram {
 
     // 1. Draw Schema / Data Dictionary Cards
     for (const card of this.cards) {
-      this.drawCard(ctx, card, connectedKeys, activeKey, hasFocus);
+      this.drawCard(ctx, card, connectedKeys, activeKey, hasFocus, activeTheme);
     }
 
     // 2. Draw Foreign-Key Relational Connectors (SSMS ERD Curves)
@@ -285,7 +289,7 @@ export class RelationsDiagram {
       ctx.save();
       ctx.globalAlpha = alpha;
       const stroke =
-        br.status === 'exact-hash' ? (isHi ? '#f7d674' : '#e5a246') :
+        br.status === 'exact-hash' ? (isHi ? (pal.cardBridgeHi || '#f7d674') : (pal.cardBridge || '#e5a246')) :
         br.status === 'version-compatible' ? '#5da88c' :
         '#6ba3be';
 
@@ -323,13 +327,13 @@ export class RelationsDiagram {
                     br.relationType.toUpperCase();
         ctx.font = '600 9.5px ui-monospace, SFMono-Regular, monospace';
         const tw = ctx.measureText(tag).width + 12;
-        ctx.fillStyle = isHi ? '#231d15' : 'rgba(18, 16, 14, 0.92)';
+        ctx.fillStyle = pal.schemaPillBg || 'rgba(18, 16, 14, 0.92)';
         roundRect(ctx, mid.x - tw / 2, mid.y - 9, tw, 18, 9);
         ctx.fill();
         ctx.strokeStyle = stroke;
         ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = isHi ? '#f7d674' : '#e4dccf';
+        ctx.fillStyle = isHi ? stroke : (pal.schemaText || '#e4dccf');
         ctx.textAlign = 'center';
         ctx.fillText(tag, mid.x, mid.y + 3.5);
       }
@@ -340,20 +344,26 @@ export class RelationsDiagram {
     ctx.restore();
   }
 
-  drawCard(ctx, card, connectedKeys, activeKey, hasFocus) {
+  drawCard(ctx, card, connectedKeys, activeKey, hasFocus, activeTheme) {
+    const isLight = activeTheme?.mode === 'light';
+    const pal = activeTheme?.canvas || {};
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    ctx.shadowColor = isLight ? 'rgba(30, 40, 60, 0.14)' : 'rgba(0, 0, 0, 0.5)';
     ctx.shadowBlur = 22;
     ctx.shadowOffsetY = 10;
 
     // Card shell
-    ctx.fillStyle = card.kind === 'portal' ? 'rgba(24, 29, 32, 0.78)' : '#1c1916';
+    ctx.fillStyle = card.kind === 'portal'
+      ? (isLight ? 'rgba(235, 244, 252, 0.92)' : 'rgba(24, 29, 32, 0.78)')
+      : (pal.schemaCardBg || '#1c1916');
     roundRect(ctx, card.x, card.y, card.w, card.h, 10);
     ctx.fill();
     ctx.shadowColor = 'transparent';
 
     if (card.kind === 'portal') ctx.setLineDash([6, 5]);
-    ctx.strokeStyle = card.kind === 'portal' ? 'rgba(107, 163, 190, 0.55)' : 'rgba(236, 224, 206, 0.18)';
+    ctx.strokeStyle = card.kind === 'portal'
+      ? 'rgba(107, 163, 190, 0.65)'
+      : (pal.schemaCardBorder || 'rgba(236, 224, 206, 0.18)');
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -367,7 +377,9 @@ export class RelationsDiagram {
     ctx.lineTo(card.x, card.y + HEADER_H);
     ctx.arcTo(card.x, card.y, card.x + 10, card.y, 10);
     ctx.closePath();
-    ctx.fillStyle = card.kind === 'portal' ? 'rgba(107, 163, 190, 0.14)' : 'rgba(255, 255, 255, 0.04)';
+    ctx.fillStyle = card.kind === 'portal'
+      ? 'rgba(107, 163, 190, 0.16)'
+      : (isLight ? 'rgba(30, 40, 60, 0.045)' : 'rgba(255, 255, 255, 0.04)');
     ctx.fill();
     ctx.restore();
 
@@ -376,13 +388,13 @@ export class RelationsDiagram {
     ctx.fillRect(card.x, card.y + 8, 4, HEADER_H - 16);
 
     // Header title & bundleId
-    ctx.fillStyle = '#f2ebe0';
+    ctx.fillStyle = pal.schemaText || '#f2ebe0';
     ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'left';
     const title = card.title.length > 30 ? card.title.slice(0, 28) + '…' : card.title;
     ctx.fillText(title, card.x + 14, card.y + 23);
 
-    ctx.fillStyle = '#9a8f81';
+    ctx.fillStyle = pal.schemaSubText || '#9a8f81';
     ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
     const sub = card.kind === 'portal'
       ? `${card.bundleId} · UNLOADED PORTAL`
@@ -390,7 +402,7 @@ export class RelationsDiagram {
     ctx.fillText(sub.slice(0, 40), card.x + 14, card.y + 40);
 
     // Divider line
-    ctx.strokeStyle = 'rgba(236, 224, 206, 0.11)';
+    ctx.strokeStyle = pal.schemaCardBorder || 'rgba(236, 224, 206, 0.11)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(card.x, card.y + HEADER_H);
@@ -411,10 +423,10 @@ export class RelationsDiagram {
         ctx.fillStyle = 'rgba(229, 162, 70, 0.18)';
         ctx.fillRect(card.x + 1, ry, card.w - 2, ROW_H);
       } else if (isRelated && hasFocus) {
-        ctx.fillStyle = 'rgba(93, 168, 140, 0.12)';
+        ctx.fillStyle = 'rgba(93, 168, 140, 0.14)';
         ctx.fillRect(card.x + 1, ry, card.w - 2, ROW_H);
       } else if (idx % 2 === 1) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.018)';
+        ctx.fillStyle = isLight ? 'rgba(30, 40, 60, 0.03)' : 'rgba(255, 255, 255, 0.018)';
         ctx.fillRect(card.x + 1, ry, card.w - 2, ROW_H);
       }
 
@@ -449,7 +461,7 @@ export class RelationsDiagram {
 
       // Spore concept name
       ctx.textAlign = 'left';
-      ctx.fillStyle = isActive ? '#f7d674' : '#e6ddd0';
+      ctx.fillStyle = isActive ? (pal.cardBridgeHi || '#f7d674') : (pal.schemaText || '#e6ddd0');
       ctx.font = isActive ? '600 11.5px ui-sans-serif, system-ui, sans-serif' : '500 11.5px ui-sans-serif, system-ui, sans-serif';
       const label = row.name.length > 29 ? row.name.slice(0, 27) + '…' : row.name;
       ctx.fillText(label, card.x + 42, ry + 21);
@@ -464,7 +476,7 @@ export class RelationsDiagram {
       }
 
       // Row hairline
-      ctx.strokeStyle = 'rgba(236, 224, 206, 0.06)';
+      ctx.strokeStyle = isLight ? 'rgba(30, 40, 60, 0.08)' : 'rgba(236, 224, 206, 0.06)';
       ctx.beginPath();
       ctx.moveTo(card.x + 10, ry + ROW_H);
       ctx.lineTo(card.x + card.w - 10, ry + ROW_H);

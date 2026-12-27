@@ -17,6 +17,14 @@ import { OverworldRenderer } from './overworld.js';
 import { RelationsDiagram, resolveWorkspaceBridges, sporeKey } from './relations.js';
 import { CardsView } from './cards.js';
 import { CosmosView } from './cosmos.js';
+import {
+  SPOROS_THEMES,
+  getActiveTheme,
+  applyTheme,
+  initSavedTheme,
+  validateCustomSkin,
+  exportActiveThemeJson,
+} from './themes.js';
 
 const glCanvas = document.getElementById('cosmos-gl-canvas');
 const canvas = document.getElementById('tabletop-canvas');
@@ -58,6 +66,13 @@ const dom = {
   workspaceDock: document.getElementById('workspace-dock'),
   bundleChips: document.getElementById('bundle-chips'),
   profileSelect: document.getElementById('profile-select'),
+  btnThemePicker: document.getElementById('btn-theme-picker'),
+  themePillSwatches: document.getElementById('theme-pill-swatches'),
+  themePillName: document.getElementById('theme-pill-name'),
+  themePopover: document.getElementById('theme-popover'),
+  themeList: document.getElementById('theme-list'),
+  skinFileInput: document.getElementById('skin-file-input'),
+  btnExportSkin: document.getElementById('btn-export-skin'),
   btnGlidePortal: document.getElementById('btn-glide-portal'),
   btnLoadGeoPair: document.getElementById('btn-load-geo-pair'),
   btnDemoTamper: document.getElementById('btn-demo-tamper'),
@@ -119,7 +134,7 @@ const dom = {
   dropVeil: document.getElementById('drop-veil'),
 };
 
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.6.0';
 
 const physics = new SporePhysics();
 const overworld = new OverworldRenderer();
@@ -1580,11 +1595,15 @@ dom.btnExportNotes.addEventListener('click', () => {
 // Spore Spill Renderer (Multi-Constellation + Lazy-Loading Horizon Portals)
 // ============================================================================
 function drawSporeSpill(timeMs) {
+  const activeTheme = getActiveTheme();
+  const isLight = activeTheme.mode === 'light';
+  const pal = activeTheme.canvas;
+
   ctx.save();
   const grad = ctx.createRadialGradient(width / 2, height * 0.45, 40, width / 2, height * 0.45, Math.max(width, height) * 0.74);
-  grad.addColorStop(0, '#211c17');
-  grad.addColorStop(0.55, '#151210');
-  grad.addColorStop(1, '#0d0b0a');
+  grad.addColorStop(0, pal.spillBg?.[0] || '#211c17');
+  grad.addColorStop(0.55, pal.spillBg?.[1] || '#151210');
+  grad.addColorStop(1, pal.spillBg?.[2] || '#0d0b0a');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
@@ -1594,7 +1613,7 @@ function drawSporeSpill(timeMs) {
   const multi = physics.constellations.size > 1;
   for (const con of physics.constellations.values()) {
     ctx.save();
-    ctx.strokeStyle = state.xray ? 'rgba(93, 168, 140, 0.22)' : 'rgba(236, 224, 206, 0.05)';
+    ctx.strokeStyle = state.xray ? 'rgba(93, 168, 140, 0.28)' : (pal.spillRing || 'rgba(236, 224, 206, 0.05)');
     ctx.lineWidth = 1;
     ctx.setLineDash(state.xray ? [5, 5] : []);
     for (const r of (multi ? [100, 195] : [120, 230, 350])) {
@@ -1633,16 +1652,16 @@ function drawSporeSpill(timeMs) {
     ctx.moveTo(a.x, a.y);
     ctx.quadraticCurveTo(mx, my, b.x, b.y);
     ctx.strokeStyle = edge.crossBundle
-      ? (isHi ? '#f7d674' : 'rgba(229, 162, 70, 0.56)')
-      : (isHi ? 'rgba(229, 162, 70, 0.78)' : 'rgba(236, 224, 206, 0.14)');
-    ctx.lineWidth = edge.crossBundle ? (isHi ? 2.8 : 1.9) : (isHi ? 2.1 : 1.15);
+      ? (isHi ? (pal.spillBridgeHi || '#f7d674') : (pal.spillBridge || 'rgba(229, 162, 70, 0.56)'))
+      : (isHi ? (pal.spillEdgeHi || 'rgba(229, 162, 70, 0.78)') : (pal.spillEdge || 'rgba(236, 224, 206, 0.14)'));
+    ctx.lineWidth = edge.crossBundle ? (isHi ? 2.8 : 1.9) : (isHi ? 2.1 : 1.25);
     ctx.stroke();
     ctx.restore();
 
     if (isHi) {
-      ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+      ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = edge.crossBundle ? '#f7d674' : '#f3c97d';
+      ctx.fillStyle = edge.crossBundle ? (pal.spillBridgeHi || '#f7d674') : (pal.spillLabelSel || '#f3c97d');
       ctx.fillText(edge.label, mx, my - 5);
     }
   }
@@ -1655,7 +1674,7 @@ function drawSporeSpill(timeMs) {
     if (!a || !p) continue;
     ctx.save();
     ctx.setLineDash([5, 6]);
-    ctx.strokeStyle = 'rgba(107, 163, 190, 0.42)';
+    ctx.strokeStyle = 'rgba(107, 163, 190, 0.52)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -1681,15 +1700,15 @@ function drawSporeSpill(timeMs) {
       drawVector(ctx, 0, 0, node.forces.rx * 28, node.forces.ry * 28, '#d9774a');
     }
 
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowColor = isLight ? 'rgba(30, 40, 60, 0.16)' : 'rgba(0, 0, 0, 0.55)';
     ctx.shadowBlur = isSelected ? 22 : 12;
     ctx.shadowOffsetY = 6;
 
     if (isSelected || node.isSeed) {
       ctx.beginPath();
       ctx.arc(0, 0, node.radius + (isSelected ? 7 : 5 + pulse * 3), 0, Math.PI * 2);
-      ctx.strokeStyle = isSelected ? 'rgba(229, 162, 70, 0.75)' : 'rgba(229, 162, 70, 0.28)';
-      ctx.lineWidth = isSelected ? 2 : 1.2;
+      ctx.strokeStyle = isSelected ? 'rgba(229, 162, 70, 0.78)' : 'rgba(229, 162, 70, 0.34)';
+      ctx.lineWidth = isSelected ? 2.2 : 1.4;
       ctx.stroke();
     }
 
@@ -1703,14 +1722,14 @@ function drawSporeSpill(timeMs) {
       ctx.fillStyle = sg;
     } else {
       const ng = ctx.createRadialGradient(-8, -8, 2, 0, 0, node.radius);
-      ng.addColorStop(0, isHovered || isSelected ? '#332d26' : '#26211c');
-      ng.addColorStop(1, '#171411');
+      ng.addColorStop(0, isHovered || isSelected ? (pal.spillNodeHover || '#332d26') : (pal.spillNodeBg?.[0] || '#26211c'));
+      ng.addColorStop(1, pal.spillNodeBg?.[1] || '#171411');
       ctx.fillStyle = ng;
     }
     ctx.fill();
 
     ctx.shadowColor = 'transparent';
-    ctx.lineWidth = isSelected ? 2.2 : 1.5;
+    ctx.lineWidth = isSelected ? 2.4 : (isLight ? 2.0 : 1.5);
     ctx.strokeStyle = node.isSeed ? '#f9e39d' : node.color;
     ctx.stroke();
 
@@ -1723,30 +1742,30 @@ function drawSporeSpill(timeMs) {
 
     ctx.font = node.isSeed ? '700 10.5px ui-monospace, SFMono-Regular, monospace' : '600 9.5px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = node.isSeed ? '#17120c' : '#d8cfc2';
+    ctx.fillStyle = node.isSeed ? '#17120c' : (pal.spillNodeTag || '#d8cfc2');
     ctx.fillText(node.isSeed ? 'SEED' : (hasPK ? 'CORE' : hasFK ? 'LINK' : (node.role || '').toUpperCase()), 0, node.isSeed ? 4 : 11);
 
     if (node.trailOrder !== null && !multi) {
       ctx.beginPath();
       ctx.arc(node.radius * 0.72, -node.radius * 0.72, 10, 0, Math.PI * 2);
-      ctx.fillStyle = '#151210';
+      ctx.fillStyle = pal.spillNodeBg?.[0] || '#151210';
       ctx.fill();
       ctx.strokeStyle = node.color;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.4;
       ctx.stroke();
-      ctx.fillStyle = '#f2ebe0';
+      ctx.fillStyle = pal.spillLabel || '#f2ebe0';
       ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
       ctx.fillText(String(node.trailOrder), node.radius * 0.72, -node.radius * 0.72 + 3);
     }
 
     const label = node.name.length > 26 ? node.name.slice(0, 24) + '…' : node.name;
     ctx.font = isSelected ? '600 11.5px ui-sans-serif, system-ui, sans-serif' : '500 10.5px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillStyle = isSelected ? '#f6d48a' : '#e6ddd0';
+    ctx.fillStyle = isSelected ? (pal.spillLabelSel || '#f6d48a') : (pal.spillLabel || '#e6ddd0');
     ctx.fillText(label, 0, node.radius + 16);
 
     if (state.xray) {
       ctx.font = '9px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillStyle = node.layer === 'deterministic' ? '#8ee0be' : (node.layer === 'probabilistic' ? '#f4c474' : '#9dd0e8');
+      ctx.fillStyle = node.layer === 'deterministic' ? '#2c9b72' : (node.layer === 'probabilistic' ? '#d9881c' : '#2f82b0');
       ctx.fillText(`${node.layer.toUpperCase()} · w=${node.weight}`, 0, -node.radius - 8);
     }
 
@@ -2899,7 +2918,127 @@ function initPwaLaunchQueue() {
   });
 }
 
-// Boot: load pinned school/district trusted PQC keys, populate profiles, and preload genesis.sporos
+// ============================================================================
+// v0.6 Ableton-Style Look & Feel Theme Picker + Skinnable JSON Import/Export
+// ============================================================================
+function renderSwatchDots(container, swatches = []) {
+  container.innerHTML = '';
+  for (const hex of swatches.slice(0, 3)) {
+    const dot = document.createElement('span');
+    dot.className = 'theme-swatch-dot';
+    dot.style.background = hex;
+    container.appendChild(dot);
+  }
+}
+
+function renderThemePicker() {
+  if (!dom.btnThemePicker || !dom.themeList) return;
+  const active = getActiveTheme();
+  dom.themePillName.textContent = active.name;
+  renderSwatchDots(dom.themePillSwatches, active.swatches);
+
+  dom.themeList.innerHTML = '';
+  const items = active.isCustom ? [active, ...SPOROS_THEMES] : SPOROS_THEMES;
+  for (const t of items) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `theme-option ${t.id === active.id ? 'active' : ''}`.trim();
+    btn.dataset.themeId = t.id;
+
+    const sw = document.createElement('div');
+    sw.className = 'theme-option-swatches';
+    renderSwatchDots(sw, t.swatches);
+
+    const body = document.createElement('div');
+    body.className = 'theme-option-body';
+    const top = document.createElement('div');
+    top.className = 'theme-option-top';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'theme-option-name';
+    nameEl.textContent = t.name;
+    const badgeEl = document.createElement('span');
+    badgeEl.className = 'theme-option-badge';
+    badgeEl.textContent = t.badge || t.mode;
+    top.appendChild(nameEl);
+    top.appendChild(badgeEl);
+
+    const descEl = document.createElement('div');
+    descEl.className = 'theme-option-desc';
+    descEl.textContent = t.tagline;
+
+    body.appendChild(top);
+    body.appendChild(descEl);
+    btn.appendChild(sw);
+    btn.appendChild(body);
+
+    btn.addEventListener('click', () => {
+      stopAttractMode();
+      applyTheme(t);
+      renderThemePicker();
+      dom.themePopover.classList.add('hidden');
+      dom.btnThemePicker.setAttribute('aria-expanded', 'false');
+      showToast(`Theme switched to ${t.name}`);
+    });
+    dom.themeList.appendChild(btn);
+  }
+}
+
+function toggleThemePopover(forceOpen = null) {
+  if (!dom.themePopover || !dom.btnThemePicker) return;
+  const willOpen = forceOpen !== null ? forceOpen : dom.themePopover.classList.contains('hidden');
+  dom.themePopover.classList.toggle('hidden', !willOpen);
+  dom.btnThemePicker.setAttribute('aria-expanded', String(willOpen));
+  if (willOpen) renderThemePicker();
+}
+
+dom.btnThemePicker?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleThemePopover();
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.theme-picker-wrap') && dom.themePopover && !dom.themePopover.classList.contains('hidden')) {
+    toggleThemePopover(false);
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && dom.themePopover && !dom.themePopover.classList.contains('hidden')) {
+    toggleThemePopover(false);
+  }
+});
+
+dom.btnExportSkin?.addEventListener('click', () => {
+  const active = getActiveTheme();
+  const blob = new Blob([exportActiveThemeJson()], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${active.id}.sporos-theme.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(`Exported ${active.name} skin (.sporos-theme.json) — edit any colors & re-import!`);
+});
+
+dom.skinFileInput?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const raw = JSON.parse(await file.text());
+    const skin = validateCustomSkin(raw);
+    applyTheme(skin);
+    renderThemePicker();
+    toggleThemePopover(false);
+    showToast(`Applied custom skin "${skin.name}"!`);
+  } catch (err) {
+    showToast(`Could not load skin: ${err.message}`);
+  } finally {
+    dom.skinFileInput.value = '';
+  }
+});
+
+// Boot: initialize saved theme skin, load pinned school/district trusted PQC keys, populate profiles, and preload genesis.sporos
+initSavedTheme();
+renderThemePicker();
 renderProfileSelect();
 syncUpdateUi();
 initPwaLaunchQueue();

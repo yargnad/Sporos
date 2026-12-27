@@ -10,6 +10,7 @@
  */
 
 import { sporeKey } from './relations.js';
+import { getActiveTheme } from './themes.js';
 
 const CARD_W = 192;
 const CARD_H = 264;
@@ -182,12 +183,14 @@ export class CardsView {
   }
 
   render(ctx, width, height, camera, state, timeMs, portalChargeMap = new Map()) {
+    const activeTheme = getActiveTheme();
+    const pal = activeTheme.canvas;
     ctx.save();
-    // Rich collector playmat dark felt background
+    // Playmat background driven by active skin
     const bg = ctx.createRadialGradient(width / 2, height * 0.45, 60, width / 2, height * 0.45, Math.max(width, height) * 0.78);
-    bg.addColorStop(0, '#221c16');
-    bg.addColorStop(0.6, '#151210');
-    bg.addColorStop(1, '#0d0b0a');
+    bg.addColorStop(0, pal.cardTable?.[0] || '#221c16');
+    bg.addColorStop(0.6, pal.cardTable?.[1] || '#151210');
+    bg.addColorStop(1, pal.cardTable?.[2] || '#0d0b0a');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
 
@@ -216,7 +219,7 @@ export class CardsView {
       ctx.fillRect(d.x, d.y - 10, 4, 15);
       ctx.font = '700 11.5px ui-monospace, SFMono-Regular, monospace';
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#e6ddd0';
+      ctx.fillStyle = pal.cardHeaderText || '#e6ddd0';
       ctx.fillText(`${d.name.toUpperCase()}  ·  ${d.count} CARDS`, d.x + 12, d.y + 2);
       ctx.restore();
     }
@@ -246,9 +249,9 @@ export class CardsView {
       const c2 = toCard ? { x: p3.x, y: (p0.y + p3.y) / 2 } : { x: p3.x - 80, y: p3.y };
 
       ctx.save();
-      ctx.globalAlpha = !hasFocus ? 0.65 : (isHi ? 1.0 : 0.12);
-      ctx.strokeStyle = toCard ? (isHi ? '#f7d674' : '#e5a246') : '#6ba3be';
-      ctx.lineWidth = isHi ? 3.2 : 1.8;
+      ctx.globalAlpha = !hasFocus ? 0.72 : (isHi ? 1.0 : 0.14);
+      ctx.strokeStyle = toCard ? (isHi ? (pal.cardBridgeHi || '#f7d674') : (pal.cardBridge || '#e5a246')) : (pal.cardPortal || '#6ba3be');
+      ctx.lineWidth = isHi ? 3.2 : 1.9;
       if (!toCard) ctx.setLineDash([7, 5]);
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
@@ -257,7 +260,7 @@ export class CardsView {
       ctx.setLineDash([]);
 
       // Glowing energy orbs at endpoints
-      ctx.fillStyle = toCard ? '#f7d674' : '#6ba3be';
+      ctx.fillStyle = toCard ? (pal.cardBridgeHi || '#f7d674') : (pal.cardPortal || '#6ba3be');
       ctx.beginPath();
       ctx.arc(p0.x, p0.y, isHi ? 5 : 3.5, 0, Math.PI * 2);
       ctx.arc(p3.x, p3.y, isHi ? 5 : 3.5, 0, Math.PI * 2);
@@ -272,7 +275,7 @@ export class CardsView {
       const isHovered = state.hoveredKey === card.key;
       const isConnected = connectedKeys.has(card.key);
       const dimmed = hasFocus && !isConnected;
-      this.drawKnowledgeCard(ctx, card, { isSelected, isHovered, isConnected, dimmed, timeMs, xray: state.xray });
+      this.drawKnowledgeCard(ctx, card, { isSelected, isHovered, isConnected, dimmed, timeMs, xray: state.xray, activeTheme });
     }
 
     // 4. Sealed Booster Pack Portal Cards (Lazy-Loading Linked Syllabi)
@@ -284,7 +287,9 @@ export class CardsView {
     ctx.restore();
   }
 
-  drawKnowledgeCard(ctx, card, { isSelected, isHovered, isConnected, dimmed, timeMs, xray }) {
+  drawKnowledgeCard(ctx, card, { isSelected, isHovered, isConnected, dimmed, timeMs, xray, activeTheme }) {
+    const isLight = activeTheme?.mode === 'light';
+    const pal = activeTheme?.canvas || {};
     const lift = isSelected ? -10 : (isHovered ? -7 : 0);
     const scale = isSelected ? 1.08 : (isHovered ? 1.03 : 1.0);
     const x = card.x;
@@ -303,33 +308,35 @@ export class CardsView {
     if (dimmed) ctx.globalAlpha = 0.34;
 
     // Card drop shadow + elevated focus halo
-    ctx.shadowColor = isSelected ? 'rgba(229, 162, 70, 0.48)' : (isHovered ? 'rgba(229, 162, 70, 0.28)' : 'rgba(0, 0, 0, 0.58)');
+    ctx.shadowColor = isSelected
+      ? 'rgba(229, 162, 70, 0.45)'
+      : (isHovered ? 'rgba(229, 162, 70, 0.25)' : (isLight ? 'rgba(30, 40, 60, 0.16)' : 'rgba(0, 0, 0, 0.58)'));
     ctx.shadowBlur = isSelected ? 34 : (isHovered ? 24 : 14);
     ctx.shadowOffsetY = isSelected ? 16 : (isHovered ? 12 : 8);
 
     // Outer card shell
-    ctx.fillStyle = card.style.bg;
-    roundRect(ctx, x, y, w, h, 11);
+    ctx.fillStyle = isLight ? (pal.cardSurface || '#ffffff') : card.style.bg;
+    roundRect(ctx, x, y, w, h, isLight ? 14 : 11);
     ctx.fill();
     ctx.shadowColor = 'transparent';
 
     // Crisp collectible card border
-    ctx.strokeStyle = isSelected || isHovered ? '#f7d674' : card.style.frame;
-    ctx.lineWidth = isSelected || isHovered ? 2.4 : 1.6;
+    ctx.strokeStyle = isSelected || isHovered ? (pal.cardBridgeHi || '#f7d674') : card.style.frame;
+    ctx.lineWidth = isSelected || isHovered ? 2.6 : (isLight ? 2.1 : 1.6);
     ctx.stroke();
 
     // Inner foil pinstripe
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = isLight ? 'rgba(30, 40, 60, 0.08)' : 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
-    roundRect(ctx, x + 4, y + 4, w - 8, h - 8, 8);
+    roundRect(ctx, x + 4, y + 4, w - 8, h - 8, isLight ? 10 : 8);
     ctx.stroke();
 
     // Top Header Banner (Name + Power/Weight Orb)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+    ctx.fillStyle = isLight ? 'rgba(30, 40, 60, 0.05)' : 'rgba(255, 255, 255, 0.045)';
     roundRect(ctx, x + 7, y + 7, w - 14, 28, 6);
     ctx.fill();
 
-    ctx.fillStyle = '#f4ece0';
+    ctx.fillStyle = isLight ? (pal.cardText || '#1f2430') : '#f4ece0';
     ctx.font = '700 11px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'left';
     const shortName = card.name.length > 17 ? card.name.slice(0, 16) + '…' : card.name;
@@ -351,12 +358,12 @@ export class CardsView {
     const artW = w - 18;
     const artH = 82;
     const artGrad = ctx.createLinearGradient(artX, artY, artX + artW, artY + artH);
-    artGrad.addColorStop(0, '#141210');
-    artGrad.addColorStop(1, '#26201a');
+    artGrad.addColorStop(0, isLight ? (pal.cardArtBg || '#f3ece0') : '#141210');
+    artGrad.addColorStop(1, isLight ? '#ffffff' : '#26201a');
     ctx.fillStyle = artGrad;
     roundRect(ctx, artX, artY, artW, artH, 6);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(236, 224, 206, 0.14)';
+    ctx.strokeStyle = isLight ? 'rgba(30, 40, 60, 0.14)' : 'rgba(236, 224, 206, 0.14)';
     ctx.stroke();
 
     // Subtle holographic diagonal shimmer on hover or legendary seed
@@ -364,7 +371,7 @@ export class CardsView {
       const shimmer = ((Math.sin(timeMs * 0.002 + card.trailOrder) + 1) / 2) * artW;
       const sg = ctx.createLinearGradient(artX + shimmer - 36, artY, artX + shimmer + 36, artY + artH);
       sg.addColorStop(0, 'rgba(247, 214, 116, 0)');
-      sg.addColorStop(0.5, 'rgba(247, 214, 116, 0.16)');
+      sg.addColorStop(0.5, 'rgba(247, 214, 116, 0.22)');
       sg.addColorStop(1, 'rgba(247, 214, 116, 0)');
       ctx.fillStyle = sg;
       roundRect(ctx, artX, artY, artW, artH, 6);
@@ -387,12 +394,12 @@ export class CardsView {
     }
 
     // Type / Category Bar
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.fillStyle = isLight ? 'rgba(30, 40, 60, 0.07)' : 'rgba(0, 0, 0, 0.34)';
     roundRect(ctx, x + 9, y + 127, w - 18, 19, 4);
     ctx.fill();
     ctx.font = '700 8.5px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'left';
-    ctx.fillStyle = card.style.foil;
+    ctx.fillStyle = isLight ? card.style.frame : card.style.foil;
     const rawType = `${card.role.toUpperCase()} · ${card.clusterLabel.toUpperCase()}`;
     const maxTypeChars = (card.isPK || card.isFK) ? 16 : 25;
     const typeText = rawType.length > maxTypeChars ? rawType.slice(0, maxTypeChars - 1) + '…' : rawType;
@@ -401,12 +408,12 @@ export class CardsView {
     // PK / FK crystal badge on right of type line
     if (card.isPK || card.isFK) {
       ctx.textAlign = 'right';
-      ctx.fillStyle = card.isPK ? '#8ee0be' : '#f3a17c';
+      ctx.fillStyle = card.isPK ? (isLight ? '#0f805c' : '#8ee0be') : (isLight ? '#c24d1f' : '#f3a17c');
       ctx.fillText(card.isPK ? '★ CORE' : '⚡ LINKED', x + w - 14, y + 139.5);
     }
 
     // Fact / Lore Description Box
-    ctx.fillStyle = '#ddd4c6';
+    ctx.fillStyle = isLight ? (pal.cardSubText || '#47505c') : '#ddd4c6';
     ctx.font = '400 10px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'left';
     const factLines = wrapText(ctx, card.summary || 'Click card to read full knowledge brief.', w - 26, card.ability ? 3 : 5);
@@ -417,29 +424,29 @@ export class CardsView {
     // Special Ability / Transmutation Banner (like a Pokémon attack or MTG triggered ability!)
     if (card.ability) {
       const abY = y + 202;
-      ctx.fillStyle = 'rgba(229, 162, 70, 0.12)';
+      ctx.fillStyle = isLight ? 'rgba(223, 126, 18, 0.12)' : 'rgba(229, 162, 70, 0.12)';
       roundRect(ctx, x + 9, abY, w - 18, 32, 5);
       ctx.fill();
       ctx.strokeStyle = 'rgba(229, 162, 70, 0.35)';
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      ctx.fillStyle = '#f7d674';
+      ctx.fillStyle = isLight ? '#a85200' : '#f7d674';
       ctx.font = '700 8px ui-monospace, SFMono-Regular, monospace';
       ctx.fillText('⚡ TRANSMUTES', x + 14, abY + 11);
-      ctx.fillStyle = '#ece3d5';
+      ctx.fillStyle = isLight ? (pal.cardText || '#221f1a') : '#ece3d5';
       ctx.font = '500 9px ui-sans-serif, system-ui, sans-serif';
       const abLine = wrapText(ctx, card.ability, w - 28, 1)[0] || '';
       ctx.fillText(abLine, x + 14, abY + 24);
     }
 
     // Bottom Stat Bar (Layer + Set Code + Link Count)
-    ctx.fillStyle = '#8b8072';
+    ctx.fillStyle = isLight ? (pal.cardSubText || '#575047') : '#8b8072';
     ctx.font = '600 8.5px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(`${card.setCode} · ${card.layer.slice(0, 5).toUpperCase()}`, x + 11, y + h - 10);
     ctx.textAlign = 'right';
-    ctx.fillStyle = card.linkCount > 0 ? '#f3c97d' : '#7b7164';
+    ctx.fillStyle = card.linkCount > 0 ? (isLight ? '#a85200' : '#f3c97d') : (isLight ? '#7d7367' : '#7b7164');
     ctx.fillText(`${card.linkCount} LINK${card.linkCount === 1 ? '' : 'S'}`, x + w - 11, y + h - 10);
 
     if (xray) {

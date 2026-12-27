@@ -15,6 +15,7 @@
  */
 
 import { sporeKey } from './relations.js';
+import { getActiveTheme } from './themes.js';
 
 // ============================================================================
 // Minimal Column-Major 4x4 Matrix Math (Zero Dependencies)
@@ -496,7 +497,8 @@ class WebGL2CosmosBackend {
       this.canvas.height = targetH;
     }
     gl.viewport(0, 0, targetW, targetH);
-    gl.clearColor(0.039, 0.047, 0.067, 1.0); // deep obsidian-navy void
+    const clearRgb = getActiveTheme().canvas.cosmosClearRgb || [0.039, 0.047, 0.067];
+    gl.clearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.enable(gl.DEPTH_TEST);
@@ -659,6 +661,7 @@ export class CosmosView {
     this.bodyByKey = new Map();
     this.portals = [];
     this.bridges = [];
+    this.internalLinks = [];
     this.stars2D = this.makeStaticStarfield(520);
 
     // 3D Spherical Orbit Camera
@@ -726,6 +729,7 @@ export class CosmosView {
     this.bodyByKey.clear();
     this.portals = [];
     this.bridges = resolved?.bridges || [];
+    this.internalLinks = [];
 
     const referencedKeys = resolved?.referencedKeys || new Set();
     const foreignKeys = resolved?.foreignKeys || new Set();
@@ -978,6 +982,26 @@ export class CosmosView {
         this.bodies.push(ast);
         this.bodyByKey.set(ast.key, ast);
       });
+
+      // 4c. Intra-bundle spore-to-spore relationship links (visible in BOTH WebGL2 & 2D-3D!)
+      const seenPairs = new Set();
+      for (const entity of bundle.spores) {
+        const fromKey = sporeKey(bundle.bundleId, entity['@id']);
+        for (const rel of entity['sporos:relations'] || []) {
+          if (rel.targetBundle) continue;
+          const toKey = sporeKey(bundle.bundleId, rel.target);
+          if (!this.bodyByKey.has(fromKey) || !this.bodyByKey.has(toKey) || fromKey === toKey) continue;
+          const pairId = fromKey < toKey ? `${fromKey}|${toKey}` : `${toKey}|${fromKey}`;
+          if (seenPairs.has(pairId)) continue;
+          seenPairs.add(pairId);
+          this.internalLinks.push({
+            fromKey,
+            toKey,
+            type: rel.type || 'relatesTo',
+            label: rel.label || rel.type || 'relatesTo',
+          });
+        }
+      }
     });
 
     // 5. Distant Nebula Wormholes for Unloaded Linked Syllabi
@@ -1183,18 +1207,19 @@ export class CosmosView {
       this.renderCanvas2D(ctx2d, width, height, state, timeSec);
     }
 
-    this.renderHudOverlay(ctx2d, width, height, state, portalChargeMap);
+    this.renderHudOverlay(ctx2d, width, height, state, portalChargeMap, timeSec);
   }
 
   // ==========================================================================
   // Pure Canvas2D Projected 3D Engine (Zero WebGL Fallback & Toggleable Mode)
   // ==========================================================================
   renderCanvas2D(ctx, width, height, state, timeSec) {
+    const pal = getActiveTheme().canvas;
     // Deep space radial background
     const bg = ctx.createRadialGradient(width * 0.5, height * 0.45, 30, width * 0.5, height * 0.45, Math.max(width, height) * 0.8);
-    bg.addColorStop(0, '#101622');
-    bg.addColorStop(0.55, '#0a0e16');
-    bg.addColorStop(1, '#06080d');
+    bg.addColorStop(0, pal.cosmosBg?.[0] || '#101622');
+    bg.addColorStop(0.55, pal.cosmosBg?.[1] || '#0a0e16');
+    bg.addColorStop(1, pal.cosmosBg?.[2] || '#06080d');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
 
@@ -1216,7 +1241,7 @@ export class CosmosView {
       ctx.save();
       ctx.strokeStyle = isFactoid
         ? 'rgba(118, 197, 224, 0.34)'
-        : (body.kind === 'asteroid' ? 'rgba(180, 165, 145, 0.14)' : 'rgba(232, 220, 200, 0.2)');
+        : (body.kind === 'asteroid' ? 'rgba(180, 165, 145, 0.14)' : (pal.cosmosOrbit || 'rgba(232, 220, 200, 0.2)'));
       ctx.lineWidth = isFactoid ? 1.15 : 1;
       if (isFactoid) ctx.setLineDash([5, 5]);
       ctx.beginPath();
@@ -1233,55 +1258,9 @@ export class CosmosView {
       ctx.restore();
     }
 
-    // 3. Projected 3D Cross-System Warp Lanes
-    const activeKey = state.hoveredKey || state.selectedKey;
-    for (const br of this.bridges) {
-      const a = this.bodyByKey.get(br.fromKey);
-      if (!a) continue;
-      const b = this.bodyByKey.get(br.toKey) || this.portals.find((p) => p.bundleId === br.toBundleId);
-      if (!b) continue;
-      const isHi = activeKey && (br.fromKey === activeKey || br.toKey === activeKey);
-      const isPortal = !this.bodyByKey.has(br.toKey);
-      const midX = (a.x + b.x) / 2;
-      const midY = (a.y + b.y) / 2 + (isPortal ? 75 : 105);
-      const midZ = (a.z + b.z) / 2;
-
-      ctx.save();
-      ctx.strokeStyle = isPortal ? 'rgba(107, 163, 190, 0.55)' : (isHi ? '#f7d674' : 'rgba(229, 162, 70, 0.58)');
-      ctx.lineWidth = isHi ? 2.6 : 1.5;
-      if (isPortal) ctx.setLineDash([6, 5]);
-      ctx.beginPath();
-      let started = false;
-      for (let s = 0; s <= 20; s++) {
-        const t = s / 20;
-        const mt = 1 - t;
-        const px = mt * mt * a.x + 2 * mt * t * midX + t * t * b.x;
-        const py = mt * mt * a.y + 2 * mt * t * midY + t * t * b.y;
-        const pz = mt * mt * a.z + 2 * mt * t * midZ + t * t * b.z;
-        const pt = this.project3D(px, py, pz, width, height);
-        if (!pt.visible) { started = false; continue; }
-        if (!started) { ctx.moveTo(pt.sx, pt.sy); started = true; }
-        else ctx.lineTo(pt.sx, pt.sy);
-      }
-      ctx.stroke();
-
-      // Traveling photon pulse along warp lane
-      const pulseT = (timeSec * 0.35) % 1;
-      const mpt = 1 - pulseT;
-      const ptx = mpt * mpt * a.x + 2 * mpt * pulseT * midX + pulseT * pulseT * b.x;
-      const pty = mpt * mpt * a.y + 2 * mpt * pulseT * midY + pulseT * pulseT * b.y;
-      const ptz = mpt * mpt * a.z + 2 * mpt * pulseT * midZ + pulseT * pulseT * b.z;
-      const ppt = this.project3D(ptx, pty, ptz, width, height);
-      if (ppt.visible) {
-        ctx.fillStyle = isPortal ? '#9dd0e8' : '#fff0b3';
-        ctx.beginPath();
-        ctx.arc(ppt.sx, ppt.sy, isHi ? 3.5 : 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // 4. Painter's Algorithm Depth-Sorted Celestial Bodies + Wormhole Portals (Far -> Near)
+    // 3. Painter's Algorithm Depth-Sorted Celestial Bodies + Wormhole Portals (Far -> Near)
+    // (Note: Internal spore links & cross-system warp lanes render in crisp Retina 2D inside
+    // renderRelationshipArcs() so WebGL2 and 2D-3D have 100% visual parity!)
     const drawList = [];
     for (const entry of this.projectedCache.values()) {
       if (entry.visible) drawList.push({ type: 'body', w: entry.w, entry });
@@ -1429,10 +1408,121 @@ export class CosmosView {
   }
 
   // ==========================================================================
-  // Crisp Retina 2D HUD Overlay (Labels, Comet Tails, Portal Rings, X-Ray)
+  // Unified Relationship Links & Warp Lanes (Retina 2D Parity for WebGL2 & 2D-3D)
   // ==========================================================================
-  renderHudOverlay(ctx, width, height, state, portalChargeMap) {
+  renderRelationshipArcs(ctx, width, height, state, timeSec) {
+    const pal = getActiveTheme().canvas;
+    const activeKey = state.hoveredKey || state.selectedKey || null;
+
+    // 1. Intra-bundle spore-to-spore constellation links (buildsOn, synthesizes, etc.)
+    for (const link of this.internalLinks) {
+      const a = this.bodyByKey.get(link.fromKey);
+      const b = this.bodyByKey.get(link.toKey);
+      if (!a || !b) continue;
+      const isHi = Boolean(activeKey && (link.fromKey === activeKey || link.toKey === activeKey));
+      const dim = Boolean(activeKey && !isHi);
+
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2 + 28;
+      const midZ = (a.z + b.z) / 2;
+
+      ctx.save();
+      ctx.globalAlpha = dim ? 0.14 : (isHi ? 0.95 : 0.45);
+      ctx.strokeStyle = isHi ? (pal.cosmosLinkHi || '#f7d674') : (pal.cosmosLink || 'rgba(210, 226, 240, 0.38)');
+      ctx.lineWidth = isHi ? 2.4 : 1.25;
+      ctx.beginPath();
+      let started = false;
+      for (let s = 0; s <= 16; s++) {
+        const t = s / 16;
+        const mt = 1 - t;
+        const px = mt * mt * a.x + 2 * mt * t * midX + t * t * b.x;
+        const py = mt * mt * a.y + 2 * mt * t * midY + t * t * b.y;
+        const pz = mt * mt * a.z + 2 * mt * t * midZ + t * t * b.z;
+        const pt = this.project3D(px, py, pz, width, height);
+        if (!pt.visible) { started = false; continue; }
+        if (!started) { ctx.moveTo(pt.sx, pt.sy); started = true; }
+        else ctx.lineTo(pt.sx, pt.sy);
+      }
+      ctx.stroke();
+
+      if (isHi) {
+        const midPt = this.project3D(
+          0.25 * a.x + 0.5 * midX + 0.25 * b.x,
+          0.25 * a.y + 0.5 * midY + 0.25 * b.y,
+          0.25 * a.z + 0.5 * midZ + 0.25 * b.z,
+          width,
+          height
+        );
+        if (midPt.visible) {
+          ctx.globalAlpha = 0.95;
+          ctx.font = '700 9.5px ui-monospace, SFMono-Regular, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = pal.cosmosLinkHi || '#f7d674';
+          ctx.fillText(link.type, midPt.sx, midPt.sy - 6);
+        }
+      }
+      ctx.restore();
+    }
+
+    // 2. Cross-bundle 3D Bézier Warp Lanes & Wormhole Portal Beams + Photon Pulses
+    for (const br of this.bridges) {
+      const a = this.bodyByKey.get(br.fromKey);
+      if (!a) continue;
+      const b = this.bodyByKey.get(br.toKey) || this.portals.find((p) => p.bundleId === br.toBundleId);
+      if (!b) continue;
+      const isHi = Boolean(activeKey && (br.fromKey === activeKey || br.toKey === activeKey));
+      const isPortal = !this.bodyByKey.has(br.toKey);
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2 + (isPortal ? 75 : 105);
+      const midZ = (a.z + b.z) / 2;
+
+      ctx.save();
+      ctx.strokeStyle = isPortal
+        ? 'rgba(118, 197, 224, 0.7)'
+        : (isHi ? (pal.cosmosBridgeHi || '#ffe07d') : (pal.cosmosBridge || 'rgba(229, 162, 70, 0.72)'));
+      ctx.lineWidth = isHi ? 3.1 : (isPortal ? 1.8 : 2.15);
+      if (isPortal) ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      let started = false;
+      for (let s = 0; s <= 22; s++) {
+        const t = s / 22;
+        const mt = 1 - t;
+        const px = mt * mt * a.x + 2 * mt * t * midX + t * t * b.x;
+        const py = mt * mt * a.y + 2 * mt * t * midY + t * t * b.y;
+        const pz = mt * mt * a.z + 2 * mt * t * midZ + t * t * b.z;
+        const pt = this.project3D(px, py, pz, width, height);
+        if (!pt.visible) { started = false; continue; }
+        if (!started) { ctx.moveTo(pt.sx, pt.sy); started = true; }
+        else ctx.lineTo(pt.sx, pt.sy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Traveling luminous photon bead along warp lane
+      const pulseT = (timeSec * 0.35) % 1;
+      const mpt = 1 - pulseT;
+      const ptx = mpt * mpt * a.x + 2 * mpt * pulseT * midX + pulseT * pulseT * b.x;
+      const pty = mpt * mpt * a.y + 2 * mpt * pulseT * midY + pulseT * pulseT * b.y;
+      const ptz = mpt * mpt * a.z + 2 * mpt * pulseT * midZ + pulseT * pulseT * b.z;
+      const ppt = this.project3D(ptx, pty, ptz, width, height);
+      if (ppt.visible) {
+        ctx.fillStyle = isPortal ? '#9ee8ff' : '#fff2b8';
+        ctx.beginPath();
+        ctx.arc(ppt.sx, ppt.sy, isHi ? 4.2 : 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // ==========================================================================
+  // Crisp Retina 2D HUD Overlay (Links, Labels, Comet Tails, Portal Rings, X-Ray)
+  // ==========================================================================
+  renderHudOverlay(ctx, width, height, state, portalChargeMap, timeSec = 0) {
     ctx.save();
+
+    // Draw crisp Retina spore-to-spore & cross-system relationship arcs in BOTH WebGL2 and 2D-3D!
+    this.renderRelationshipArcs(ctx, width, height, state, timeSec);
 
     // Solar System Region Headers
     for (const sys of this.systems) {

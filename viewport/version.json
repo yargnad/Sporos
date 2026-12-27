@@ -1,6 +1,6 @@
 {
-  "version": "0.5.1",
+  "version": "0.6.0",
   "releasedAt": "2026-12-27",
-  "releaseUrl": "https://github.com/yargnad/Sporos/releases/tag/v0.5.1",
-  "notes": "Fix MacBook trackpad pinch-to-zoom across all modes, responsive 3D Cosmos panning, and repeatable blank-space double-tap Whiteboard."
+  "releaseUrl": "https://github.com/yargnad/Sporos/releases/tag/v0.6.0",
+  "notes": "Skinnable Look & Feel Theme Selector (6 kid-friendly & classic presets + custom .sporos-theme.json import/export) and 3D WebGL2 Cosmos relationship links."
 }

@@ -55,7 +55,7 @@
   <header class="topbar" aria-label="Viewport Controls">
     <div class="topbar-group topbar-left">
       <div class="bundle-brand">
-        <button id="btn-brand-update" class="brand-logo-btn" type="button" title="Sporos Viewport v0.5.1 — click for updates, PWA install, or desktop one-liners" aria-label="Sporos Viewport version, updates, and install">
+        <button id="btn-brand-update" class="brand-logo-btn" type="button" title="Sporos Viewport v0.6.0 — click for updates, PWA install, or desktop one-liners" aria-label="Sporos Viewport version, updates, and install">
           <img class="brand-logo-img" src="./icon.svg" alt="Sporos" width="26" height="26">
           <span id="brand-update-badge" class="brand-update-badge hidden" aria-hidden="true">↑</span>
         </button>
@@ -96,12 +96,31 @@
   </header>
 
   <!-- Multi-Bundle Workspace Dock (Below Topbar Left) -->
-  <nav id="workspace-dock" class="workspace-dock" aria-label="Loaded .sporos Bundles and User Profile">
+  <nav id="workspace-dock" class="workspace-dock" aria-label="Loaded .sporos Bundles, Theme Skin, and User Profile">
     <div id="bundle-chips" class="bundle-chips"></div>
     <label class="profile-pill" title="Active local user profile — personal notes link to spores at Viewport load time without modifying the sealed .sporos file">
       <span class="profile-label">Profile</span>
       <select id="profile-select" class="profile-select" aria-label="Active User Profile"></select>
     </label>
+    <div class="theme-picker-wrap">
+      <button id="btn-theme-picker" class="theme-pill" type="button" aria-haspopup="true" aria-expanded="false" title="Switch Viewport Look &amp; Feel or import a custom .sporos-theme.json skin">
+        <span id="theme-pill-swatches" class="theme-swatches" aria-hidden="true"></span>
+        <span id="theme-pill-name">Obsidian Amber</span>
+        <span class="theme-caret" aria-hidden="true">▾</span>
+      </button>
+      <div id="theme-popover" class="theme-popover hidden" role="dialog" aria-label="Viewport Look and Feel Themes">
+        <div class="theme-popover-header">
+          <span>Look &amp; Feel · Skins</span>
+          <span class="theme-popover-sub">Instant reskin across all 5 views</span>
+        </div>
+        <div id="theme-list" class="theme-list"></div>
+        <div class="theme-popover-footer">
+          <label class="btn btn-ghost theme-io-btn" for="skin-file-input" title="Load a custom .sporos-theme.json skin file">Import Skin…</label>
+          <input id="skin-file-input" type="file" accept=".json,.sporos-theme.json" hidden>
+          <button id="btn-export-skin" class="btn btn-ghost theme-io-btn" type="button" title="Download current theme as an editable .sporos-theme.json skin">Export Skin</button>
+        </div>
+      </div>
+    </div>
     <div id="cosmos-controls" class="cosmos-controls hidden" role="group" aria-label="3D Cosmos Engine Controls">
       <button id="btn-engine-webgl" class="cosmos-pill-btn active" type="button" title="Hardware WebGL2 3D Shaders">WebGL2</button>
       <button id="btn-engine-2d" class="cosmos-pill-btn" type="button" title="Zero-WebGL Canvas2D Projected 3D">2D-3D</button>
@@ -239,7 +258,7 @@
           <div>
             <h3 id="upd-heading">Sporos Viewport</h3>
             <div class="update-ver-row">
-              <span id="upd-version-pill" class="upd-pill">v0.5.1</span>
+              <span id="upd-version-pill" class="upd-pill">v0.6.0</span>
               <span id="upd-status-pill" class="upd-pill upd-pill-ok">Checking for updates…</span>
             </div>
           </div>

@@ -1792,6 +1792,348 @@ html, body {
   color: var(--text-muted);
 }
 
+/* ============================================================================
+   Ableton-Style Look & Feel Theme / Skin Picker + Light Theme Polish
+   ============================================================================ */
+.theme-picker-wrap {
+  position: relative;
+}
+
+.theme-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.24rem 0.58rem;
+  border-radius: 99px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.theme-pill:hover {
+  border-color: var(--accent-amber);
+}
+
+.theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.theme-swatch-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  display: inline-block;
+}
+
+.theme-caret {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.theme-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 316px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  padding: 0.72rem;
+  z-index: 55;
+}
+
+.theme-popover.hidden {
+  display: none;
+}
+
+.theme-popover-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.1rem 0.25rem 0.55rem;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-amber);
+}
+
+.theme-popover-sub {
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.theme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  max-height: 315px;
+  overflow-y: auto;
+}
+
+.theme-option {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.62rem;
+  padding: 0.5rem 0.58rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.theme-option:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-subtle);
+}
+
+.theme-option.active {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+}
+
+.theme-option-swatches {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-top: 3px;
+  flex-shrink: 0;
+}
+
+.theme-option-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.theme-option-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.14rem;
+}
+
+.theme-option-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.theme-option-badge {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.08rem 0.38rem;
+  border-radius: 99px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.theme-option-desc {
+  font-size: 0.71rem;
+  line-height: 1.32;
+  color: var(--text-secondary);
+}
+
+.theme-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.58rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.theme-io-btn {
+  font-size: 0.73rem;
+  padding: 0.32rem 0.58rem;
+}
+
+/* Light-Theme Surface Overrides (Sunlit Studio, Pixel Toybox, Field Journal) */
+[data-theme-mode="light"] body,
+[data-theme-mode="light"] html {
+  background: var(--bg-deep);
+}
+
+[data-theme-mode="light"] .title-overlay {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 253, 248, 0.94) 0%, rgba(235, 227, 212, 0.97) 75%);
+}
+
+[data-theme-mode="light"] .btn:hover {
+  background: var(--bg-hover, #e8dfd0);
+  border-color: var(--border-strong);
+}
+
+[data-theme-mode="light"] .btn-primary {
+  color: var(--btn-primary-text, #ffffff);
+}
+
+[data-theme-mode="light"] .btn-ghost:hover {
+  background: rgba(30, 40, 60, 0.07);
+}
+
+[data-theme-mode="light"] .segmented .btn.active {
+  background: var(--accent-amber-soft);
+  color: var(--text-primary);
+  border-color: var(--accent-amber);
+}
+
+[data-theme-mode="light"] .brand-logo-btn {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+}
+
+[data-theme-mode="light"] .verify-badge.ok {
+  background: var(--accent-sage-soft);
+  border-color: var(--accent-sage);
+  color: #0e6b53;
+}
+
+[data-theme-mode="light"] .hover-card,
+[data-theme-mode="light"] .xray-panel,
+[data-theme-mode="light"] .transmutation-bar,
+[data-theme-mode="light"] .attract-banner,
+[data-theme-mode="light"] .toast {
+  background: var(--bg-glass);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+[data-theme-mode="light"] .hc-title,
+[data-theme-mode="light"] .drawer-body,
+[data-theme-mode="light"] .drawer-body p,
+[data-theme-mode="light"] .drawer-body li,
+[data-theme-mode="light"] .drawer-body blockquote {
+  color: var(--text-primary);
+}
+
+[data-theme-mode="light"] .drawer-body h2 {
+  color: var(--accent-amber);
+}
+
+[data-theme-mode="light"] .drawer-body code,
+[data-theme-mode="light"] .drawer-body pre {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+[data-theme-mode="light"] .steward-note {
+  background: var(--accent-sage-soft);
+  border-color: var(--accent-sage);
+}
+
+[data-theme-mode="light"] .steward-note-header,
+[data-theme-mode="light"] .steward-note-body,
+[data-theme-mode="light"] .steward-check summary,
+[data-theme-mode="light"] .steward-check-qa {
+  color: var(--text-primary);
+}
+
+[data-theme-mode="light"] .bundle-chip,
+[data-theme-mode="light"] .profile-pill,
+[data-theme-mode="light"] .cosmos-controls {
+  background: var(--bg-glass);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+[data-theme-mode="light"] .bundle-chip.active {
+  background: var(--bg-surface);
+  border-color: var(--accent-amber);
+}
+
+[data-theme-mode="light"] .profile-select {
+  color: var(--text-primary);
+}
+
+[data-theme-mode="light"] .cosmos-pill-btn {
+  color: var(--text-secondary);
+}
+
+[data-theme-mode="light"] .cosmos-pill-btn.active {
+  background: var(--accent-amber-soft);
+  color: var(--text-primary);
+}
+
+[data-theme-mode="light"] .dock-action {
+  background: var(--accent-amber-soft);
+  color: var(--text-primary);
+  border-color: var(--accent-amber);
+}
+
+[data-theme-mode="light"] .dock-portal {
+  background: rgba(43, 126, 168, 0.14);
+  color: #165578;
+  border-color: rgba(43, 126, 168, 0.45);
+}
+
+[data-theme-mode="light"] .dock-tamper {
+  background: rgba(204, 56, 46, 0.1);
+  color: #b2241b;
+  border-color: rgba(204, 56, 46, 0.4);
+}
+
+[data-theme-mode="light"] .tabletop-hint {
+  background: var(--bg-glass);
+  color: var(--text-secondary);
+  border-color: var(--border-subtle);
+}
+
+[data-theme-mode="light"] .xray-content {
+  color: #1b5c47;
+}
+
+[data-theme-mode="light"] .update-installers {
+  background: var(--bg-elevated);
+}
+
+[data-theme-mode="light"] .update-cmd-row {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+}
+
+[data-theme-mode="light"] .update-cmd-row code {
+  color: var(--text-primary);
+}
+
+[data-theme-mode="light"] .upd-pill-ok {
+  color: #0e6b53;
+}
+
+[data-theme-mode="light"] .wb-sketch {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+}
+
 @media (max-width: 900px) {
   .topbar {
     flex-wrap: wrap;

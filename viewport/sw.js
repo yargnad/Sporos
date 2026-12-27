@@ -1,10 +1,11 @@
-// Sporos Viewport Offline Service Worker (v0.5.1)
-const CACHE_NAME = 'sporos-viewport-v0.5.1';
+// Sporos Viewport Offline Service Worker (v0.6.0)
+const CACHE_NAME = 'sporos-viewport-v0.6.0';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './themes.js',
   './zip-reader.js',
   './pqc-slh-dsa.js',
   './passkey.js',

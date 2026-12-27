@@ -9,6 +9,7 @@
  */
 
 import { sporeKey } from './relations.js';
+import { getActiveTheme } from './themes.js';
 
 const TILE_PX = 16;
 const WORLD_TILE = 28;
@@ -193,11 +194,14 @@ export class OverworldRenderer {
 
   render(ctx, width, height, camera, bundles, state, timeMs, portalChargeMap = new Map()) {
     const theme = this.primaryTheme;
+    const uiTheme = getActiveTheme();
+    const pal = uiTheme.canvas;
+    const useLightOcean = uiTheme.mode === 'light';
     ctx.save();
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Parallax 16-bit twilight ocean backdrop (baked PNG or crisp procedural SNES ocean)
-    if (theme?.parallaxBg) {
+    // 1. Parallax 16-bit ocean backdrop (baked PNG in dark mode, or sunlit themed SNES ocean in light skins)
+    if (theme?.parallaxBg && !useLightOcean) {
       const bg = theme.parallaxBg;
       const scale = Math.max(width / bg.width, height / bg.height);
       const drawW = Math.ceil(bg.width * scale);
@@ -207,11 +211,14 @@ export class OverworldRenderer {
       ctx.drawImage(bg, -ox, oy, drawW, drawH);
       if (-ox + drawW < width) ctx.drawImage(bg, -ox + drawW, oy, drawW, drawH);
     } else {
-      ctx.fillStyle = PROCEDURAL_COLORS.oceanDeep;
+      const oceanGrad = ctx.createLinearGradient(0, 0, 0, height);
+      oceanGrad.addColorStop(0, pal.overworldOcean?.[1] || PROCEDURAL_COLORS.oceanMid);
+      oceanGrad.addColorStop(1, pal.overworldOcean?.[0] || PROCEDURAL_COLORS.oceanDeep);
+      ctx.fillStyle = oceanGrad;
       ctx.fillRect(0, 0, width, height);
       // Subtle animated 16-bit ocean wave crests
       const waveShift = Math.floor(timeMs * 0.015) % 64;
-      ctx.fillStyle = PROCEDURAL_COLORS.oceanWave;
+      ctx.fillStyle = pal.overworldOcean?.[2] || PROCEDURAL_COLORS.oceanWave;
       for (let y = 76; y < height; y += 34) {
         const offset = ((y / 34) % 2 === 0 ? 0 : 32) + waveShift;
         for (let x = -64; x < width + 64; x += 88) {
@@ -224,7 +231,7 @@ export class OverworldRenderer {
     ctx.translate(width / 2 + camera.x, height / 2 + camera.y);
     ctx.scale(camera.zoom, camera.zoom);
 
-    // 2. Auto-tiled biome islands (using baked Wang tileset or crisp procedural pixel tile)
+    // 2. Auto-tiled biome islands (using baked Wang tileset or crisp themed procedural pixel tile)
     for (const tile of this.landTiles.values()) {
       const { gx, gy, theme: tileTheme } = tile;
       const mask =
@@ -236,14 +243,14 @@ export class OverworldRenderer {
       const wx = gx * WORLD_TILE - WORLD_TILE / 2;
       const wy = gy * WORLD_TILE - WORLD_TILE / 2;
 
-      if (tileTheme?.tileset) {
+      if (tileTheme?.tileset && !useLightOcean) {
         ctx.drawImage(
           tileTheme.tileset,
           mask * TILE_PX, 0, TILE_PX, TILE_PX,
           wx, wy, WORLD_TILE, WORLD_TILE
         );
       } else {
-        drawProceduralTile(ctx, wx, wy, WORLD_TILE, mask, gx, gy);
+        drawProceduralTile(ctx, wx, wy, WORLD_TILE, mask, gx, gy, pal);
       }
     }
 
@@ -257,7 +264,7 @@ export class OverworldRenderer {
         if (!target) continue;
         const isHi = state.selectedKey === lm.key || state.selectedKey === target.key ||
                      state.hoveredKey === lm.key || state.hoveredKey === target.key;
-        ctx.strokeStyle = isHi ? '#f7d674' : 'rgba(244, 236, 216, 0.25)';
+        ctx.strokeStyle = isHi ? (pal.overworldLinkHi || '#f7d674') : (pal.overworldLink || 'rgba(244, 236, 216, 0.25)');
         ctx.lineWidth = isHi ? 3 : 1.5;
         ctx.beginPath();
         ctx.moveTo(lm.x, lm.y);
@@ -466,22 +473,27 @@ export class OverworldRenderer {
   }
 }
 
-function drawProceduralTile(ctx, x, y, s, mask, gx, gy) {
+function drawProceduralTile(ctx, x, y, s, mask, gx, gy, pal = null) {
   const hasN = (mask & 1) !== 0;
   const hasE = (mask & 2) !== 0;
   const hasS = (mask & 4) !== 0;
   const hasW = (mask & 8) !== 0;
   const border = 4;
 
+  const grassDark = pal?.overworldGrass?.[0] || PROCEDURAL_COLORS.grassDark;
+  const grassMid = pal?.overworldGrass?.[1] || PROCEDURAL_COLORS.grassMid;
+  const grassBright = pal?.overworldGrass?.[2] || PROCEDURAL_COLORS.grassBright;
+  const sandLight = pal?.overworldSand?.[0] || PROCEDURAL_COLORS.sandLight;
+
   // Base meadow fill
-  ctx.fillStyle = ((gx * 7 + gy * 13) & 3) === 0 ? PROCEDURAL_COLORS.grassDark : PROCEDURAL_COLORS.grassMid;
+  ctx.fillStyle = ((gx * 7 + gy * 13) & 3) === 0 ? grassDark : grassMid;
   ctx.fillRect(x, y, s, s);
   if (((gx * 11 + gy * 5) & 7) === 0) {
-    ctx.fillStyle = PROCEDURAL_COLORS.grassBright;
+    ctx.fillStyle = grassBright;
     ctx.fillRect(x + 8, y + 10, 4, 4);
   }
   // Exposed shorelines get warm sand + foam rim
-  ctx.fillStyle = PROCEDURAL_COLORS.sandLight;
+  ctx.fillStyle = sandLight;
   if (!hasN) ctx.fillRect(x, y, s, border);
   if (!hasS) ctx.fillRect(x, y + s - border, s, border);
   if (!hasW) ctx.fillRect(x, y, border, s);
