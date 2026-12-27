@@ -5,7 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sporos Viewport — Knowledge-First, Post-Quantum Sealed Offline Viewer</title>
   <meta name="description" content="Free, zero-dependency, offline-first passive viewport for immutable .sporos knowledge bundles with Post-Quantum (NIST FIPS 205 SLH-DSA) & Passkey verification, Broken-Seal Quarantine, per-user profile notes, Spore Spill, Cards, 16-Bit Overworld, and 3D Cosmos.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%2316120d' stroke='%23e5a246' stroke-width='2'/%3E%3Cpath d='M16 25c4-2.8 6-6.2 6-10 0-4.1-2.7-7.5-6-7.5S10 10.9 10 15c0 3.8 2 7.2 6 10z' fill='%23e5a246'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#141210">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sporos">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="icon" type="image/x-icon" href="./favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -23,13 +31,8 @@
   <!-- Arcade Title Screen (auto-crossfades into genesis.sporos Attract Mode) -->
   <section id="title-overlay" class="title-overlay" aria-label="Sporos Viewport Title Screen">
     <div class="title-card">
-      <div class="seed-emblem" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 22c4.5-3.2 7-7.2 7-11.5C19 5.8 15.9 2 12 2S5 5.8 5 10.5C5 14.8 7.5 18.8 12 22z"/>
-          <path d="M12 22V9"/>
-          <path d="M12 13l3.5-3.5"/>
-          <path d="M12 15.5l-3.5-3"/>
-        </svg>
+      <div class="seed-emblem seed-emblem-logo" aria-hidden="true">
+        <img src="./icon.svg" alt="" width="76" height="76">
       </div>
       <h1>Sporos Viewport</h1>
       <p class="title-subtitle">
@@ -52,7 +55,10 @@
   <header class="topbar" aria-label="Viewport Controls">
     <div class="topbar-group topbar-left">
       <div class="bundle-brand">
-        <span class="bundle-dot" aria-hidden="true"></span>
+        <button id="btn-brand-update" class="brand-logo-btn" type="button" title="Sporos Viewport v0.5.0 — click for updates, PWA install, or desktop one-liners" aria-label="Sporos Viewport version, updates, and install">
+          <img class="brand-logo-img" src="./icon.svg" alt="Sporos" width="26" height="26">
+          <span id="brand-update-badge" class="brand-update-badge hidden" aria-hidden="true">↑</span>
+        </button>
         <span id="bundle-title" class="bundle-title">Sporos Viewport</span>
       </div>
       <span id="verify-badge" class="verify-badge">Ready</span>
@@ -224,9 +230,93 @@
     </div>
   </div>
 
+  <!-- App Version, Update Indicator & Offline PWA / One-Liner Install Modal -->
+  <div id="update-modal" class="update-modal hidden" role="dialog" aria-modal="true" aria-labelledby="upd-heading">
+    <div class="update-card">
+      <div class="update-header">
+        <div class="update-brand-row">
+          <img src="./icon.svg" alt="" width="40" height="40" class="update-logo">
+          <div>
+            <h3 id="upd-heading">Sporos Viewport</h3>
+            <div class="update-ver-row">
+              <span id="upd-version-pill" class="upd-pill">v0.5.0</span>
+              <span id="upd-status-pill" class="upd-pill upd-pill-ok">Checking for updates…</span>
+            </div>
+          </div>
+        </div>
+        <button id="btn-close-update" class="btn btn-ghost" type="button" aria-label="Close modal">✕</button>
+      </div>
+
+      <p id="upd-summary" class="update-summary">
+        Zero-app-store, offline-first PWA &amp; desktop viewport for post-quantum sealed <code>.sporos</code> knowledge bundles. Works completely offline after first load.
+      </p>
+
+      <div class="update-actions">
+        <button id="btn-pwa-install" class="btn btn-primary" type="button">Install Sporos App (PWA)</button>
+        <button id="btn-sw-apply" class="btn btn-primary hidden" type="button">↑ Apply Update &amp; Reload</button>
+        <button id="btn-check-update" class="btn" type="button">Check for Updates</button>
+        <a id="link-latest-release" class="btn btn-ghost" href="https://github.com/yargnad/Sporos/releases" target="_blank" rel="noopener noreferrer">Releases ↗</a>
+      </div>
+
+      <div class="update-installers">
+        <div class="update-installers-title">Desktop One-Liner Installers (Zero Dependencies · No App Store)</div>
+
+        <div class="update-cmd-block">
+          <div class="update-cmd-label">macOS &amp; Linux (Terminal)</div>
+          <div class="update-cmd-row">
+            <code id="cmd-unix">curl -fsSL https://raw.githubusercontent.com/yargnad/Sporos/main/install.sh | bash</code>
+            <button class="btn btn-ghost upd-copy-btn" type="button" data-copy-target="cmd-unix">Copy</button>
+          </div>
+        </div>
+
+        <div class="update-cmd-block">
+          <div class="update-cmd-label">Windows (PowerShell)</div>
+          <div class="update-cmd-row">
+            <code id="cmd-win">irm https://raw.githubusercontent.com/yargnad/Sporos/main/install.ps1 | iex</code>
+            <button class="btn btn-ghost upd-copy-btn" type="button" data-copy-target="cmd-win">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="upd-pwa-hint" class="update-pwa-hint">
+        Tip: In Chrome, Edge, Brave, or Safari, install directly from your browser address bar or Share → Add to Home Screen / Dock for instant offline launch.
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status"></div>
   <div id="drop-veil" class="drop-veil hidden">Drop .sporos bundle to open in Sporos Viewport</div>
 
+  <script>
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+      var h = window.location.hostname;
+      var isLocal = h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.local');
+      if (isLocal) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { r.unregister(); });
+        }).catch(function () {});
+        return;
+      }
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          window.__sporosSwReg = reg;
+          if (reg.waiting) {
+            window.dispatchEvent(new CustomEvent('sporos-sw-update', { detail: { reg: reg } }));
+          }
+          reg.addEventListener('updatefound', function () {
+            var sw = reg.installing;
+            if (!sw) return;
+            sw.addEventListener('statechange', function () {
+              if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+                window.dispatchEvent(new CustomEvent('sporos-sw-update', { detail: { reg: reg } }));
+              }
+            });
+          });
+        }).catch(function () {});
+      });
+    })();
+  </script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

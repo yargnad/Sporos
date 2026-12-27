@@ -424,5 +424,14 @@ test('pre-built classroom dist bundles verify against committed viewport/trusted
   assert.equal(vEvery.audit.grade, 'A');
 });
 
+test('outer-orbit sporos:factoids[] are preserved in packed .sporos manifests', () => {
+  const everyEntries = parseZip(fs.readFileSync(path.resolve('dist/everyday-geometry.sporos')));
+  const everyManifest = JSON.parse(everyEntries.get('manifest.json').data.toString('utf8'));
+  assert.ok(Array.isArray(everyManifest['sporos:factoids']), 'everyday-geometry should contain sporos:factoids');
+  assert.ok(everyManifest['sporos:factoids'].length >= 4, 'everyday-geometry should have 4+ outer-orbit factoids');
+  assert.ok(everyManifest['sporos:factoids'].every((f) => f.title && f.domain && f.fact && f.targetSpore));
 
-
+  const geoEntries = parseZip(fs.readFileSync(path.resolve('dist/geometry-foundations.sporos')));
+  const geoManifest = JSON.parse(geoEntries.get('manifest.json').data.toString('utf8'));
+  assert.ok(Array.isArray(geoManifest['sporos:factoids']) && geoManifest['sporos:factoids'].length >= 2);
+});

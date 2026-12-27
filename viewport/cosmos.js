@@ -518,22 +518,18 @@ class WebGL2CosmosBackend {
       lineCol.push(r, g, b, a, r, g, b, a);
     };
 
-    // Orbits
+    // Orbits (circular planets/moons + highly eccentric grazing outer-orbit factoid comets)
     for (const body of scene.bodies) {
       if (body.kind === 'star' || !body.orbitR) continue;
-      const segs = body.kind === 'moon' ? 28 : 56;
-      const cx = body.parentBody ? body.parentBody.x : body.system.cx;
-      const cy = body.parentBody ? body.parentBody.y : body.system.cy;
-      const cz = body.parentBody ? body.parentBody.z : body.system.cz;
-      const alpha = body.kind === 'asteroid' ? 0.14 : (body.kind === 'moon' ? 0.2 : 0.24);
-      const col = body.kind === 'asteroid' ? [0.65, 0.58, 0.5] : [0.85, 0.8, 0.72];
+      const isFactoid = body.kind === 'factoid';
+      const segs = body.kind === 'moon' ? 28 : (isFactoid ? 64 : 56);
+      const alpha = isFactoid ? 0.3 : (body.kind === 'asteroid' ? 0.14 : (body.kind === 'moon' ? 0.2 : 0.24));
+      const col = isFactoid ? [0.46, 0.78, 0.92] : (body.kind === 'asteroid' ? [0.65, 0.58, 0.5] : [0.85, 0.8, 0.72]);
 
       let prev = null;
       for (let i = 0; i <= segs; i++) {
         const a = (i / segs) * Math.PI * 2;
-        const px = cx + Math.cos(a) * body.orbitR;
-        const pz = cz + Math.sin(a) * body.orbitR;
-        const py = cy + Math.sin(a + body.inclPhase) * body.orbitR * Math.sin(body.inclination);
+        const [px, py, pz] = computeOrbitPosition(body, a);
         if (prev) pushSeg(prev[0], prev[1], prev[2], px, py, pz, col[0], col[1], col[2], alpha);
         prev = [px, py, pz];
       }
@@ -576,7 +572,7 @@ class WebGL2CosmosBackend {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lineCol), gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.LINES, 0, linePos.length / 3);
 
-    // 3. Opaque 3D Celestial Bodies (Stars, Planets, Moons, Faceted Asteroids)
+    // 3. Opaque 3D Celestial Bodies (Stars, Planets, Moons, Faceted Factoid Planetoids / Asteroids)
     gl.depthMask(true);
     gl.useProgram(this.bodyProg);
     const uVP = gl.getUniformLocation(this.bodyProg, 'uVP');
@@ -609,13 +605,14 @@ class WebGL2CosmosBackend {
     for (const body of scene.bodies) {
       const isHi = (state.selectedKey === body.key || state.hoveredKey === body.key) ? 1.0 : 0.0;
       const spin = timeSec * body.spinSpeed;
-      const mesh = body.kind === 'asteroid' ? this.asteroid : this.sphere;
-      const kindInt = body.kind === 'star' ? 0 : (body.kind === 'asteroid' ? 2 : 1);
+      const isRocky = body.kind === 'asteroid' || body.kind === 'factoid';
+      const mesh = isRocky ? this.asteroid : this.sphere;
+      const kindInt = body.kind === 'star' ? 0 : (isRocky ? 2 : 1);
       const model = mat4ModelTRS(
         body.x, body.y, body.z,
-        body.kind === 'asteroid' ? spin * 0.7 : body.axialTilt,
+        isRocky ? spin * 0.65 : body.axialTilt,
         spin,
-        body.kind === 'asteroid' ? spin * 0.4 : 0,
+        isRocky ? spin * 0.38 : 0,
         body.radius, body.radius, body.radius
       );
       const lightPos = [body.system.cx, body.system.cy + 15, body.system.cz];
@@ -893,35 +890,84 @@ export class CosmosView {
         this.bodyByKey.set(key, moon);
       });
 
-      // 4. Outer Belt Asteroids (from Phase 1 leads.json + ambient belt + student Draft Spores)
+      // 4. Impactful Outer-Orbit Factoids (highly eccentric grazing planetoids/comets from
+      // neighboring domains that dip near this bundle's topics at perihelion, then sweep back out!)
+      const factoids = Array.isArray(bundle.manifest['sporos:factoids']) ? bundle.manifest['sporos:factoids'] : [];
+      const outerBaseR = 82 + planets.length * 42 + 78;
+      factoids.forEach((f, idx) => {
+        const targetKey = f.targetSpore ? sporeKey(bundle.bundleId, f.targetSpore) : null;
+        const grazedBody = targetKey ? this.bodyByKey.get(targetKey) : null;
+        const ecc = typeof f.eccentricity === 'number' ? f.eccentricity : 0.62;
+        // Perihelion dips near the grazed planet's orbit; aphelion sweeps far outside the solar system!
+        const perihelionR = grazedBody ? Math.max(96, grazedBody.orbitR + 14) : (outerBaseR * 0.56);
+        const semiMajorA = perihelionR / (1 - ecc);
+        const fKey = `factoid::${bundle.bundleId}::${f.id || idx}`;
+        const factBody = {
+          key: fKey,
+          id: f.id || `factoid-${idx}`,
+          bundleId: bundle.bundleId,
+          bundleName: system.name,
+          entity: null,
+          factoid: f,
+          targetSpore: f.targetSpore || null,
+          name: f.title,
+          domain: f.domain || 'Outer Orbit',
+          kind: 'factoid',
+          role: 'factoid',
+          weight: 0.48,
+          radius: 7.4,
+          orbitR: semiMajorA,
+          eccentricity: ecc,
+          perihelionYaw: (idx / Math.max(1, factoids.length)) * Math.PI * 2 + bIdx * 1.15,
+          orbitAngle: (idx * 1.55) % (Math.PI * 2),
+          orbitSpeed: 0.085,
+          inclination: (idx % 2 === 0 ? 1 : -1) * (0.24 + (idx % 3) * 0.08),
+          inclPhase: idx * 1.2,
+          axialTilt: 0.4,
+          spinSpeed: 0.8 + (idx % 3) * 0.25,
+          hasRings: false,
+          baseColor: '#76c5e0',
+          bandColor: '#dff7ff',
+          baseRgb: hexToRgb01('#76c5e0'),
+          bandRgb: hexToRgb01('#dff7ff'),
+          isPK: false,
+          isFK: false,
+          system,
+          parentBody: null,
+          x: cx, y: cy, z: cz,
+        };
+        this.bodies.push(factBody);
+        this.bodyByKey.set(fKey, factBody);
+      });
+
+      // 4b. Phase-1 Research Leads (from leads.json, if present)
       const leads = bundle.leads?.leads || [];
-      const beltCount = Math.max(leads.length, multi ? 3 : 6);
-      const outerBeltR = 82 + planets.length * 42 + 65;
-      for (let i = 0; i < beltCount; i++) {
-        const lead = leads[i] || null;
+      leads.forEach((lead, i) => {
         const ast = {
           key: `asteroid::${bundle.bundleId}::${i}`,
-          id: lead?.id || `belt-${i}`,
+          id: lead.id || `lead-${i}`,
           bundleId: bundle.bundleId,
           bundleName: system.name,
           entity: null,
           lead,
-          name: lead ? lead.title : `Outer Belt Fragment #${i + 1}`,
+          name: lead.title,
           kind: 'asteroid',
           role: 'lead',
           weight: 0.35,
-          radius: lead ? 6.2 : 4.2,
-          orbitR: outerBeltR + (i % 3) * 18,
-          orbitAngle: (i / beltCount) * Math.PI * 2 + 0.35,
+          radius: 5.8,
+          orbitR: outerBaseR + (i % 3) * 20,
+          eccentricity: 0.32,
+          perihelionYaw: i * 1.4,
+          orbitAngle: (i / Math.max(1, leads.length)) * Math.PI * 2 + 0.35,
           orbitSpeed: 0.055,
-          inclination: ((i % 2 === 0 ? 1 : -1) * 0.15),
+          inclination: ((i % 2 === 0 ? 1 : -1) * 0.16),
           inclPhase: i * 1.1,
           axialTilt: 0.4,
           spinSpeed: 0.9 + (i % 4) * 0.25,
           hasRings: false,
-          baseColor: lead ? '#c99764' : '#7c746a',
+          baseColor: '#c99764',
           bandColor: '#e6c89c',
-          baseRgb: hexToRgb01(lead ? '#c99764' : '#7c746a'),
+          baseRgb: hexToRgb01('#c99764'),
           bandRgb: hexToRgb01('#e6c89c'),
           isPK: false,
           isFK: false,
@@ -930,7 +976,8 @@ export class CosmosView {
           x: cx, y: cy, z: cz,
         };
         this.bodies.push(ast);
-      }
+        this.bodyByKey.set(ast.key, ast);
+      });
     });
 
     // 5. Distant Nebula Wormholes for Unloaded Linked Syllabi
@@ -1029,14 +1076,16 @@ export class CosmosView {
         continue;
       }
       if (!this.paused && hoveredKey !== body.key) {
-        body.orbitAngle += body.orbitSpeed * dtSec;
+        // Kepler's 2nd law feel: eccentric comets move gently faster near perihelion and linger in outer space
+        const keplerBoost = body.eccentricity
+          ? (0.55 + 0.95 * Math.pow(Math.max(0.25, 1 + body.eccentricity * Math.cos(body.orbitAngle)), 1.25))
+          : 1;
+        body.orbitAngle += body.orbitSpeed * keplerBoost * dtSec;
       }
-      const cx = body.parentBody ? body.parentBody.x : body.system.cx;
-      const cy = body.parentBody ? body.parentBody.y : body.system.cy;
-      const cz = body.parentBody ? body.parentBody.z : body.system.cz;
-      body.x = cx + Math.cos(body.orbitAngle) * body.orbitR;
-      body.z = cz + Math.sin(body.orbitAngle) * body.orbitR;
-      body.y = cy + Math.sin(body.orbitAngle + body.inclPhase) * body.orbitR * Math.sin(body.inclination);
+      const [px, py, pz] = computeOrbitPosition(body, body.orbitAngle);
+      body.x = px;
+      body.y = py;
+      body.z = pz;
     }
   }
 
@@ -1159,28 +1208,29 @@ export class CosmosView {
     }
     ctx.globalAlpha = 1;
 
-    // 2. Projected 3D Tilted Orbital Ellipses
+    // 2. Projected 3D Tilted Orbital Ellipses (including eccentric grazing factoid orbits)
     for (const body of this.bodies) {
       if (body.kind === 'star' || !body.orbitR) continue;
-      const segs = body.kind === 'moon' ? 24 : 48;
-      const cx = body.parentBody ? body.parentBody.x : body.system.cx;
-      const cy = body.parentBody ? body.parentBody.y : body.system.cy;
-      const cz = body.parentBody ? body.parentBody.z : body.system.cz;
-      ctx.strokeStyle = body.kind === 'asteroid' ? 'rgba(180, 165, 145, 0.14)' : 'rgba(232, 220, 200, 0.2)';
-      ctx.lineWidth = 1;
+      const isFactoid = body.kind === 'factoid';
+      const segs = body.kind === 'moon' ? 24 : (isFactoid ? 60 : 48);
+      ctx.save();
+      ctx.strokeStyle = isFactoid
+        ? 'rgba(118, 197, 224, 0.34)'
+        : (body.kind === 'asteroid' ? 'rgba(180, 165, 145, 0.14)' : 'rgba(232, 220, 200, 0.2)');
+      ctx.lineWidth = isFactoid ? 1.15 : 1;
+      if (isFactoid) ctx.setLineDash([5, 5]);
       ctx.beginPath();
       let started = false;
       for (let i = 0; i <= segs; i++) {
         const a = (i / segs) * Math.PI * 2;
-        const px = cx + Math.cos(a) * body.orbitR;
-        const pz = cz + Math.sin(a) * body.orbitR;
-        const py = cy + Math.sin(a + body.inclPhase) * body.orbitR * Math.sin(body.inclination);
+        const [px, py, pz] = computeOrbitPosition(body, a);
         const p = this.project3D(px, py, pz, width, height);
         if (!p.visible) { started = false; continue; }
         if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
         else ctx.lineTo(p.sx, p.sy);
       }
       ctx.stroke();
+      ctx.restore();
     }
 
     // 3. Projected 3D Cross-System Warp Lanes
@@ -1285,6 +1335,31 @@ export class CosmosView {
         ctx.beginPath();
         ctx.arc(0, 0, sr, 0, Math.PI * 2);
         ctx.fill();
+      } else if (body.kind === 'factoid') {
+        // Luminous icy-cyan outer-orbit factoid comet nucleus & coma
+        const coma = ctx.createRadialGradient(0, 0, sr * 0.2, 0, 0, sr * 2.1);
+        coma.addColorStop(0, 'rgba(223, 247, 255, 0.95)');
+        coma.addColorStop(0.45, 'rgba(118, 197, 224, 0.55)');
+        coma.addColorStop(1, 'rgba(118, 197, 224, 0)');
+        ctx.fillStyle = coma;
+        ctx.beginPath();
+        ctx.arc(0, 0, sr * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(timeSec * body.spinSpeed + body.orbitAngle);
+        ctx.fillStyle = body.bandColor;
+        ctx.strokeStyle = isHi ? '#f7d674' : body.baseColor;
+        ctx.lineWidth = isHi ? 2 : 1.2;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2;
+          const r = sr * (0.78 + 0.28 * ((k * 3) % 2));
+          if (k === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       } else if (body.kind === 'asteroid') {
         // Faceted rotating polygon rock
         ctx.rotate(timeSec * body.spinSpeed + body.orbitAngle);
@@ -1354,7 +1429,7 @@ export class CosmosView {
   }
 
   // ==========================================================================
-  // Crisp Retina 2D HUD Overlay (Labels, Portal Charge Rings, X-Ray 3D Math)
+  // Crisp Retina 2D HUD Overlay (Labels, Comet Tails, Portal Rings, X-Ray)
   // ==========================================================================
   renderHudOverlay(ctx, width, height, state, portalChargeMap) {
     ctx.save();
@@ -1369,16 +1444,67 @@ export class CosmosView {
       ctx.fillText(`${sys.name.toUpperCase()} SYSTEM`, p.sx, p.sy);
     }
 
-    // Planet / Star / Moon Labels
+    // Planet / Star / Moon / Outer-Orbit Factoid Comet Labels & Tails
     for (const entry of this.projectedCache.values()) {
       if (!entry.visible) continue;
       const { sx, sy, sr, body } = entry;
       const isSelected = state.selectedKey === body.key;
       const isHovered = state.hoveredKey === body.key;
+      const isFactoid = body.kind === 'factoid';
       if (body.kind === 'asteroid' && !isHovered && !isSelected) continue;
-      if (sr < 4 && !isHovered && !isSelected) continue;
+      if (sr < 3.5 && !isHovered && !isSelected && !isFactoid) continue;
 
-      if (isSelected || isHovered) {
+      if (isFactoid) {
+        // Luminous icy-cyan solar-wind comet tail streaming radially away from the host star
+        const starProj = this.project3D(body.system.cx, body.system.cy, body.system.cz, width, height);
+        const dx = sx - starProj.sx;
+        const dy = sy - starProj.sy;
+        const dLen = Math.hypot(dx, dy) || 1;
+        const ux = dx / dLen;
+        const uy = dy / dLen;
+        const tailLen = Math.max(24, Math.min(76, sr * 5.6));
+        const tx = sx + ux * tailLen;
+        const ty = sy + uy * tailLen;
+        const px = -uy;
+        const py = ux;
+        const spread = Math.max(4, sr * 0.9);
+
+        const tailGrad = ctx.createLinearGradient(sx, sy, tx, ty);
+        tailGrad.addColorStop(0, isSelected || isHovered ? 'rgba(247, 214, 116, 0.72)' : 'rgba(158, 232, 255, 0.65)');
+        tailGrad.addColorStop(0.45, 'rgba(118, 197, 224, 0.28)');
+        tailGrad.addColorStop(1, 'rgba(118, 197, 224, 0)');
+        ctx.fillStyle = tailGrad;
+        ctx.beginPath();
+        ctx.moveTo(sx + px * (sr * 0.45), sy + py * (sr * 0.45));
+        ctx.lineTo(tx + px * spread, ty + py * spread);
+        ctx.lineTo(tx - px * spread, ty - py * spread);
+        ctx.lineTo(sx - px * (sr * 0.45), sy - py * (sr * 0.45));
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle coma ring around grazing factoid comet
+        ctx.strokeStyle = isSelected || isHovered ? '#f7d674' : 'rgba(158, 232, 255, 0.55)';
+        ctx.lineWidth = isSelected || isHovered ? 1.8 : 1.1;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr + (isSelected || isHovered ? 6 : 3.5), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // If hovering/selecting a factoid, draw a faint dotted tether to the grazed spore!
+        if ((isHovered || isSelected) && body.targetSpore) {
+          const targetEntry = this.projectedCache.get(sporeKey(body.bundleId, body.targetSpore));
+          if (targetEntry && targetEntry.visible) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(158, 232, 255, 0.75)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(targetEntry.sx, targetEntry.sy);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      } else if (isSelected || isHovered) {
         ctx.strokeStyle = '#f7d674';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
@@ -1387,12 +1513,18 @@ export class CosmosView {
       }
 
       const shortName = body.name.length > 24 ? body.name.slice(0, 22) + '…' : body.name;
-      ctx.font = isSelected || isHovered ? '600 11.5px ui-sans-serif, system-ui, sans-serif' : '500 10.5px ui-sans-serif, system-ui, sans-serif';
+      ctx.font = isSelected || isHovered ? '600 11.5px ui-sans-serif, system-ui, sans-serif' : (isFactoid ? '500 10px ui-sans-serif, system-ui, sans-serif' : '500 10.5px ui-sans-serif, system-ui, sans-serif');
       ctx.textAlign = 'center';
-      ctx.fillStyle = isSelected || isHovered ? '#f7d674' : 'rgba(238, 231, 218, 0.88)';
-      ctx.fillText(shortName, sx, sy + sr + 15);
+      ctx.fillStyle = isSelected || isHovered
+        ? '#f7d674'
+        : (isFactoid ? 'rgba(174, 232, 252, 0.92)' : 'rgba(238, 231, 218, 0.88)');
+      ctx.fillText(isFactoid ? `✦ ${shortName}` : shortName, sx, sy + sr + 15);
 
-      if (state.xray) {
+      if (isFactoid && (isHovered || isSelected)) {
+        ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
+        ctx.fillStyle = '#9ee8ff';
+        ctx.fillText(`OUTER FACTOID · ${(body.domain || 'NEIGHBOR').toUpperCase()}`, sx, sy - sr - 10);
+      } else if (state.xray) {
         ctx.font = '9px ui-monospace, SFMono-Regular, monospace';
         ctx.fillStyle = '#8ee0be';
         ctx.fillText(`${body.kind.toUpperCase()} (${Math.round(body.x)},${Math.round(body.y)},${Math.round(body.z)})`, sx, sy - sr - 8);
@@ -1437,9 +1569,9 @@ export class CosmosView {
   }
 
   hitTest(sx, sy, lockedKey = null) {
-    // Sticky hover lock: if the pointer is already hovering a planet/star and
+    // Sticky hover lock: if the pointer is already hovering a planet/star/factoid and
     // stays within its hit radius (+hysteresis), keep focus locked onto it so
-    // passing planets in front or behind can NEVER steal focus!
+    // passing bodies in front or behind can NEVER steal focus!
     if (lockedKey) {
       const locked = this.projectedCache.get(lockedKey);
       if (locked && locked.visible) {
@@ -1481,6 +1613,7 @@ export class CosmosView {
       trianglesRendered: this.engine === 'webgl2' ? (this.webgl?.triCount || 0) : 0,
       solarSystems: this.systems.length,
       celestialBodies: this.bodies.length,
+      outerFactoids: this.bodies.filter((b) => b.kind === 'factoid').length,
       cameraSpherical: {
         yawDeg: Math.round((this.cam.yaw * 180) / Math.PI),
         pitchDeg: Math.round((this.cam.pitch * 180) / Math.PI),
@@ -1490,3 +1623,34 @@ export class CosmosView {
     };
   }
 }
+
+/**
+ * Computes 3D orbital coordinates for both circular planetary/lunar orbits
+ * and eccentric conic-section grazing factoid comet orbits around a focus star.
+ */
+function computeOrbitPosition(body, angle) {
+  const cx = body.parentBody ? body.parentBody.x : body.system.cx;
+  const cy = body.parentBody ? body.parentBody.y : body.system.cy;
+  const cz = body.parentBody ? body.parentBody.z : body.system.cz;
+  const a = body.orbitR || 0;
+  const incl = body.inclination || 0;
+  const inclPhase = body.inclPhase || 0;
+
+  if (body.eccentricity && body.eccentricity > 0) {
+    const e = Math.min(0.86, Math.max(0, body.eccentricity));
+    const r = (a * (1 - e * e)) / Math.max(0.14, 1 + e * Math.cos(angle));
+    const theta = angle + (body.perihelionYaw || 0);
+    return [
+      cx + Math.cos(theta) * r,
+      cy + Math.sin(angle + inclPhase) * r * Math.sin(incl),
+      cz + Math.sin(theta) * r,
+    ];
+  }
+
+  return [
+    cx + Math.cos(angle) * a,
+    cy + Math.sin(angle + inclPhase) * a * Math.sin(incl),
+    cz + Math.sin(angle) * a,
+  ];
+}
+

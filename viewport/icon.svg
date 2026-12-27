@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="42%" cy="35%" r="72%">
+      <stop offset="0%" stop-color="#261f17"/>
+      <stop offset="65%" stop-color="#16120d"/>
+      <stop offset="100%" stop-color="#0e0b08"/>
+    </radialGradient>
+    <radialGradient id="seedGlow" cx="40%" cy="36%" r="65%">
+      <stop offset="0%" stop-color="#fff0bc"/>
+      <stop offset="48%" stop-color="#e8a446"/>
+      <stop offset="100%" stop-color="#9e5a1d"/>
+    </radialGradient>
+  </defs>
+  <!-- Obsidian rounded squircle frame -->
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#3c3227" stroke-width="8"/>
+  <!-- Outer sage astronomical orbit + eccentric factoid arc -->
+  <ellipse cx="256" cy="256" rx="176" ry="88" transform="rotate(-28 256 256)" fill="none" stroke="#5da88c" stroke-width="10" opacity="0.82"/>
+  <ellipse cx="256" cy="256" rx="146" ry="146" fill="none" stroke="#e5a246" stroke-width="4" stroke-dasharray="12 12" opacity="0.45"/>
+  <!-- Orbiting knowledge planets / satellites -->
+  <circle cx="110" cy="332" r="20" fill="#6ba3be" stroke="#cde8f5" stroke-width="5"/>
+  <circle cx="394" cy="176" r="16" fill="#5da88c" stroke="#c3f0de" stroke-width="4"/>
+  <circle cx="358" cy="362" r="11" fill="#f7d674" opacity="0.92"/>
+  <!-- Central glowing Sporos seed emblem -->
+  <path d="M256 382c58-42 90-95 90-152 0-62-40-112-90-112s-90 50-90 112c0 57 32 110 90 152z" fill="url(#seedGlow)" stroke="#fae4a2" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Interior golden leaf-vein / knowledge branch -->
+  <path d="M256 368V184" stroke="#22170c" stroke-width="11" stroke-linecap="round" opacity="0.82"/>
+  <path d="M256 250l42-40" stroke="#22170c" stroke-width="10" stroke-linecap="round" opacity="0.82"/>
+  <path d="M256 286l-40-36" stroke="#22170c" stroke-width="10" stroke-linecap="round" opacity="0.82"/>
+  <circle cx="256" cy="176" r="11" fill="#22170c" opacity="0.82"/>
+</svg>

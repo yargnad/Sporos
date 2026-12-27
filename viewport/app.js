@@ -103,9 +103,23 @@ const dom = {
   wbClearSketch: document.getElementById('wb-clear-sketch'),
   wbCancel: document.getElementById('wb-cancel'),
   wbSave: document.getElementById('wb-save'),
+  btnBrandUpdate: document.getElementById('btn-brand-update'),
+  brandUpdateBadge: document.getElementById('brand-update-badge'),
+  updateModal: document.getElementById('update-modal'),
+  btnCloseUpdate: document.getElementById('btn-close-update'),
+  updVersionPill: document.getElementById('upd-version-pill'),
+  updStatusPill: document.getElementById('upd-status-pill'),
+  updSummary: document.getElementById('upd-summary'),
+  btnPwaInstall: document.getElementById('btn-pwa-install'),
+  btnSwApply: document.getElementById('btn-sw-apply'),
+  btnCheckUpdate: document.getElementById('btn-check-update'),
+  linkLatestRelease: document.getElementById('link-latest-release'),
+  updPwaHint: document.getElementById('upd-pwa-hint'),
   toast: document.getElementById('toast'),
   dropVeil: document.getElementById('drop-veil'),
 };
+
+const APP_VERSION = '0.5.0';
 
 const physics = new SporePhysics();
 const overworld = new OverworldRenderer();
@@ -572,50 +586,83 @@ function updateHoverCard() {
     return;
   }
 
-  const [bundleId, sporeId] = state.hoveredKey.split('::');
-  const bundle = getBundleById(bundleId);
-  const entity = bundle?.spores.find((s) => s['@id'] === sporeId);
-  if (!bundle || !entity) {
-    dom.hoverCard.classList.add('hidden');
-    return;
-  }
+  if (state.hoveredKey.startsWith('factoid::')) {
+    const body = cosmos.bodyByKey.get(state.hoveredKey);
+    if (!body || !body.factoid) {
+      dom.hoverCard.classList.add('hidden');
+      return;
+    }
+    const f = body.factoid;
+    dom.hcBadge.textContent = `OUTER FACTOID · ${(body.domain || 'NEIGHBOR').toUpperCase()}`;
+    dom.hcPower.textContent = `COMET e=${(body.eccentricity || 0.62).toFixed(2)}`;
+    dom.hcTitle.textContent = `✦ ${body.name}`;
+    dom.hcSummary.textContent = f.fact || 'Grazing outer-orbit factoid from a neighboring domain.';
 
-  const role = entity['sporos:role'] || 'source';
-  const weight = typeof entity['sporos:weight'] === 'number' ? entity['sporos:weight'] : 0.6;
-  const cluster = entity['sporos:cluster'] || 'general';
-  const clusterLabel = bundle.manifest['sporos:clusters']?.[cluster]?.label || cluster;
-  const layer = entity['sporos:layer'] || 'deterministic';
+    dom.hcAttrs.innerHTML = '';
+    const fAttrs = [
+      'OUTER ORBIT',
+      body.domain || 'Neighbor Domain',
+      body.bundleName,
+    ].filter(Boolean);
+    for (const a of fAttrs) {
+      const span = document.createElement('span');
+      span.className = 'hc-attr';
+      span.textContent = a;
+      dom.hcAttrs.appendChild(span);
+    }
 
-  const linkedBridges = state.resolved.bridges.filter(
-    (br) => br.fromKey === state.hoveredKey || br.toKey === state.hoveredKey
-  );
-  const internalCount = (entity['sporos:relations'] || []).filter((r) => !r.targetBundle).length;
-
-  dom.hcBadge.textContent = `${role} · ${clusterLabel}`;
-  dom.hcPower.textContent = `PWR ${Math.round(weight * 100)}`;
-  dom.hcTitle.textContent = entity.name || sporeId;
-  dom.hcSummary.textContent = entity['sporos:summary'] || 'Click to open the full knowledge brief.';
-
-  dom.hcAttrs.innerHTML = '';
-  const attrs = [
-    layer.toUpperCase(),
-    entity['sporos:trailOrder'] ? `TRAIL #${entity['sporos:trailOrder']}` : null,
-    `${internalCount + linkedBridges.length} LINK${internalCount + linkedBridges.length === 1 ? '' : 'S'}`,
-    state.bundles.length > 1 ? bundle.rootEntity.name : null,
-  ].filter(Boolean);
-  for (const a of attrs) {
-    const span = document.createElement('span');
-    span.className = 'hc-attr';
-    span.textContent = a;
-    dom.hcAttrs.appendChild(span);
-  }
-
-  if (linkedBridges.length > 0) {
-    const br = linkedBridges[0];
-    dom.hcTransmute.textContent = `⚡ ${br.transmutation || `${br.relationType} → ${br.toSporeName}`}`;
-    dom.hcTransmute.classList.remove('hidden');
+    if (f.bridgeNote) {
+      dom.hcTransmute.textContent = `⚡ ${f.bridgeNote}`;
+      dom.hcTransmute.classList.remove('hidden');
+    } else {
+      dom.hcTransmute.classList.add('hidden');
+    }
   } else {
-    dom.hcTransmute.classList.add('hidden');
+    const [bundleId, sporeId] = state.hoveredKey.split('::');
+    const bundle = getBundleById(bundleId);
+    const entity = bundle?.spores.find((s) => s['@id'] === sporeId);
+    if (!bundle || !entity) {
+      dom.hoverCard.classList.add('hidden');
+      return;
+    }
+
+    const role = entity['sporos:role'] || 'source';
+    const weight = typeof entity['sporos:weight'] === 'number' ? entity['sporos:weight'] : 0.6;
+    const cluster = entity['sporos:cluster'] || 'general';
+    const clusterLabel = bundle.manifest['sporos:clusters']?.[cluster]?.label || cluster;
+    const layer = entity['sporos:layer'] || 'deterministic';
+
+    const linkedBridges = state.resolved.bridges.filter(
+      (br) => br.fromKey === state.hoveredKey || br.toKey === state.hoveredKey
+    );
+    const internalCount = (entity['sporos:relations'] || []).filter((r) => !r.targetBundle).length;
+
+    dom.hcBadge.textContent = `${role} · ${clusterLabel}`;
+    dom.hcPower.textContent = `PWR ${Math.round(weight * 100)}`;
+    dom.hcTitle.textContent = entity.name || sporeId;
+    dom.hcSummary.textContent = entity['sporos:summary'] || 'Click to open the full knowledge brief.';
+
+    dom.hcAttrs.innerHTML = '';
+    const attrs = [
+      layer.toUpperCase(),
+      entity['sporos:trailOrder'] ? `TRAIL #${entity['sporos:trailOrder']}` : null,
+      `${internalCount + linkedBridges.length} LINK${internalCount + linkedBridges.length === 1 ? '' : 'S'}`,
+      state.bundles.length > 1 ? bundle.rootEntity.name : null,
+    ].filter(Boolean);
+    for (const a of attrs) {
+      const span = document.createElement('span');
+      span.className = 'hc-attr';
+      span.textContent = a;
+      dom.hcAttrs.appendChild(span);
+    }
+
+    if (linkedBridges.length > 0) {
+      const br = linkedBridges[0];
+      dom.hcTransmute.textContent = `⚡ ${br.transmutation || `${br.relationType} → ${br.toSporeName}`}`;
+      dom.hcTransmute.classList.remove('hidden');
+    } else {
+      dom.hcTransmute.classList.add('hidden');
+    }
   }
 
   // Position smartly beside cursor without colliding with edges or open drawer
@@ -959,6 +1006,63 @@ function openDrawerForDraft(draft) {
   dom.readerDrawer.classList.remove('hidden');
 }
 
+function openDrawerForFactoid(body) {
+  const f = body.factoid;
+  if (!f) return;
+  state.selectedKey = body.key;
+  state.selectedBridgeId = null;
+  dom.hoverCard.classList.add('hidden');
+  dom.drawerProfileNotes.classList.add('hidden');
+
+  dom.drawerMeta.innerHTML = '';
+  const tags = [
+    { text: 'OUTER-ORBIT FACTOID', cls: 'human' },
+    { text: body.domain || 'Neighboring Domain', cls: '' },
+    { text: `ECCENTRICITY e=${(body.eccentricity || 0.62).toFixed(2)}`, cls: '' },
+    { text: body.bundleName || body.bundleId, cls: '' },
+  ];
+  for (const t of tags) {
+    const span = document.createElement('span');
+    span.className = `tag ${t.cls}`.trim();
+    span.textContent = t.text;
+    dom.drawerMeta.appendChild(span);
+  }
+
+  dom.drawerTitle.textContent = `✦ ${body.name}`;
+
+  const bundle = getBundleById(body.bundleId);
+  const targetEntity = body.targetSpore ? bundle?.spores.find((s) => s['@id'] === body.targetSpore) : null;
+  const mdParts = [
+    `> **Why it orbits the outer edge:** This impactful factoid belongs primarily to **${body.domain || 'a neighboring discipline'}**, but its eccentric trajectory dips right into the gravitational neighborhood of **${body.bundleName}** without living wholly inside its solar system.`,
+    '',
+    f.fact || '',
+  ];
+  if (f.bridgeNote) {
+    mdParts.push('', '### Why This Connection Matters', '', f.bridgeNote);
+  }
+  dom.drawerBody.innerHTML = renderMarkdown(mdParts.join('\n'));
+
+  dom.drawerLinks.innerHTML = '';
+  if (targetEntity) {
+    dom.drawerLinks.style.display = 'flex';
+    const jumpBtn = document.createElement('button');
+    jumpBtn.type = 'button';
+    jumpBtn.className = 'link-chip cross-bundle';
+    jumpBtn.textContent = `Jump to Grazed Spore: ${targetEntity.name || targetEntity['@id']} →`;
+    jumpBtn.addEventListener('click', () => {
+      stopAttractMode();
+      focusSpore(targetEntity['@id'], { bundleId: body.bundleId });
+    });
+    dom.drawerLinks.appendChild(jumpBtn);
+  } else {
+    dom.drawerLinks.style.display = 'none';
+  }
+
+  dom.readerDrawer.classList.remove('hidden');
+  updateXrayPanel();
+  updateTransmutationBar();
+}
+
 function closeDrawer() {
   state.selectedKey = null;
   state.selectedBridgeId = null;
@@ -1108,6 +1212,13 @@ function updateXrayPanel() {
 
   if (state.xrayTab === 'node') {
     const key = state.hoveredKey || state.selectedKey;
+    if (key && key.startsWith('factoid::')) {
+      const fBody = cosmos.bodyByKey.get(key);
+      dom.xrayContent.textContent = fBody
+        ? `// Outer-Orbit Factoid Comet (${fBody.bundleId})\n// pos=(${fBody.x.toFixed(1)}, ${fBody.y.toFixed(1)}, ${fBody.z.toFixed(1)}) e=${(fBody.eccentricity || 0.62).toFixed(2)}\n\n` + JSON.stringify(fBody.factoid, null, 2)
+        : JSON.stringify(active.rootEntity, null, 2);
+      return;
+    }
     const node = key ? physics.nodeByKey.get(key) : null;
     const entity = node ? node.entity : active.rootEntity;
     const vecLine = node
@@ -1850,7 +1961,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (state.view === 'cosmos') {
     const bodyHit = cosmos.hitTest(sx, sy, state.hoveredKey);
     const portalHit = !bodyHit ? cosmos.hitTestPortal(sx, sy) : null;
-    nextKey = (bodyHit && bodyHit.entity) ? bodyHit.key : null;
+    nextKey = (bodyHit && (bodyHit.entity || bodyHit.factoid)) ? bodyHit.key : null;
     pointerCursor = (bodyHit || portalHit) ? 'pointer' : (state.cosmosDragMode === 'pan' ? 'move' : 'grab');
   } else if (state.view === 'cards') {
     const cardHit = cardsView.hitTest(w.x, w.y, state);
@@ -1919,6 +2030,9 @@ canvas.addEventListener('pointerup', async (e) => {
         if (bodyHit) {
           if (bodyHit.entity) {
             focusSpore(bodyHit.id, { bundleId: bodyHit.bundleId });
+          } else if (bodyHit.factoid) {
+            cosmos.flyToBody(bodyHit.key);
+            openDrawerForFactoid(bodyHit);
           } else if (bodyHit.lead) {
             showToast(`Outer Belt Lead: ${bodyHit.lead.title} (${bodyHit.lead.spdxLicense || bodyHit.lead.kind})`);
           }
@@ -2314,8 +2428,230 @@ dom.btnPasskeySeal.addEventListener('click', async () => {
   }
 });
 
+// ============================================================================
+// v0.5 Logo Update Indicator, Offline PWA Install & LaunchQueue (.sporos)
+// ============================================================================
+let deferredInstallPrompt = null;
+let waitingSwReg = null;
+let availableRemoteRelease = null;
+
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function isStandalonePwa() {
+  return window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true;
+}
+
+function syncUpdateUi() {
+  if (!dom.btnBrandUpdate) return;
+  const hasSwUpdate = Boolean(waitingSwReg?.waiting);
+  const hasRemoteUpdate = Boolean(availableRemoteRelease && compareSemver(availableRemoteRelease.version, APP_VERSION) > 0);
+  const hasUpdate = hasSwUpdate || hasRemoteUpdate;
+
+  dom.btnBrandUpdate.classList.toggle('has-update', hasUpdate);
+  dom.brandUpdateBadge.classList.toggle('hidden', !hasUpdate);
+  dom.updVersionPill.textContent = `v${APP_VERSION}`;
+
+  if (hasSwUpdate) {
+    const label = hasRemoteUpdate ? `Update Ready (v${availableRemoteRelease.version})` : 'Offline Update Ready';
+    dom.btnBrandUpdate.title = `Sporos Viewport — ${label}. Click to reload & update.`;
+    dom.updStatusPill.textContent = `↑ ${label}`;
+    dom.updStatusPill.className = 'upd-pill upd-pill-new';
+    dom.btnSwApply.classList.remove('hidden');
+  } else if (hasRemoteUpdate) {
+    dom.btnBrandUpdate.title = `Sporos Viewport v${availableRemoteRelease.version} available — click to update`;
+    dom.updStatusPill.textContent = `↑ v${availableRemoteRelease.version} available`;
+    dom.updStatusPill.className = 'upd-pill upd-pill-new';
+    dom.btnSwApply.classList.add('hidden');
+    if (availableRemoteRelease.url) dom.linkLatestRelease.href = availableRemoteRelease.url;
+  } else {
+    dom.btnBrandUpdate.title = `Sporos Viewport v${APP_VERSION} — click for updates, PWA install, or desktop one-liners`;
+    dom.updStatusPill.textContent = navigator.onLine ? 'Up to date' : 'Offline ready';
+    dom.updStatusPill.className = 'upd-pill upd-pill-ok';
+    dom.btnSwApply.classList.add('hidden');
+  }
+
+  if (isStandalonePwa()) {
+    dom.btnPwaInstall.textContent = '✓ Installed as Offline App';
+    dom.btnPwaInstall.disabled = true;
+    dom.updPwaHint.textContent = 'Running in standalone zero-app-store PWA mode. Cached locally for instant offline use.';
+  } else if (deferredInstallPrompt) {
+    dom.btnPwaInstall.textContent = 'Install Sporos App (PWA)';
+    dom.btnPwaInstall.disabled = false;
+    dom.updPwaHint.textContent = 'One-click browser install available — installs directly to your desktop/dock with no app store.';
+  } else {
+    dom.btnPwaInstall.textContent = 'Install App (Browser Menu)';
+    dom.btnPwaInstall.disabled = false;
+  }
+}
+
+async function checkForViewportUpdate({ silent = false } = {}) {
+  if (!silent && dom.updStatusPill) {
+    dom.updStatusPill.textContent = 'Checking…';
+    dom.updStatusPill.className = 'upd-pill';
+  }
+
+  // 1. Trigger Service Worker update check if registered
+  try {
+    const reg = window.__sporosSwReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
+    if (reg) {
+      await reg.update();
+      if (reg.waiting) waitingSwReg = reg;
+    }
+  } catch { /* offline or local dev host */ }
+
+  // 2. Check local/deployed version.json (no-store)
+  try {
+    const vRes = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (vRes.ok) {
+      const vj = await vRes.json();
+      if (vj.version && compareSemver(vj.version, APP_VERSION) > 0) {
+        availableRemoteRelease = {
+          version: String(vj.version).replace(/^v/i, ''),
+          url: vj.releaseUrl || 'https://github.com/yargnad/Sporos/releases/latest',
+        };
+      }
+    }
+  } catch { /* offline */ }
+
+  // 3. Check latest GitHub Release when online (non-blocking, works offline gracefully)
+  if (navigator.onLine) {
+    try {
+      const gRes = await fetch('https://api.github.com/repos/yargnad/Sporos/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (gRes.ok) {
+        const rel = await gRes.json();
+        const tag = String(rel.tag_name || '').replace(/^v/i, '');
+        if (tag && compareSemver(tag, APP_VERSION) > 0) {
+          availableRemoteRelease = {
+            version: tag,
+            url: rel.html_url || 'https://github.com/yargnad/Sporos/releases/latest',
+          };
+        }
+      }
+    } catch { /* offline or rate-limited */ }
+  }
+
+  syncUpdateUi();
+  if (!silent) {
+    const hasUpd = dom.btnBrandUpdate.classList.contains('has-update');
+    showToast(hasUpd
+      ? `Update available for Sporos Viewport!`
+      : `Sporos Viewport v${APP_VERSION} is up to date.`);
+  }
+}
+
+function openUpdateModal() {
+  stopAttractMode();
+  syncUpdateUi();
+  dom.updateModal.classList.remove('hidden');
+}
+
+function closeUpdateModal() {
+  dom.updateModal.classList.add('hidden');
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  syncUpdateUi();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  syncUpdateUi();
+  showToast('Sporos Viewport installed as an offline app!');
+});
+
+window.addEventListener('sporos-sw-update', (e) => {
+  waitingSwReg = e.detail?.reg || window.__sporosSwReg || null;
+  syncUpdateUi();
+  showToast('New Sporos Viewport update ready — click the Sporos logo to apply!');
+});
+
+if ('serviceWorker' in navigator) {
+  let swReloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swReloading) return;
+    swReloading = true;
+    window.location.reload();
+  });
+}
+
+dom.btnBrandUpdate?.addEventListener('click', openUpdateModal);
+dom.btnCloseUpdate?.addEventListener('click', closeUpdateModal);
+dom.updateModal?.addEventListener('click', (e) => {
+  if (e.target === dom.updateModal) closeUpdateModal();
+});
+dom.btnCheckUpdate?.addEventListener('click', () => checkForViewportUpdate({ silent: false }));
+dom.btnSwApply?.addEventListener('click', () => {
+  if (waitingSwReg?.waiting) {
+    waitingSwReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+  } else {
+    window.location.reload();
+  }
+});
+dom.btnPwaInstall?.addEventListener('click', async () => {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    syncUpdateUi();
+    if (choice.outcome === 'accepted') showToast('Installing Sporos Viewport…');
+  } else {
+    showToast('Use your browser address-bar Install icon or Share → Add to Home Screen / Dock.');
+  }
+});
+
+document.querySelectorAll('.upd-copy-btn').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const targetId = btn.dataset.copyTarget;
+    const codeEl = targetId ? document.getElementById(targetId) : null;
+    if (!codeEl) return;
+    try {
+      await navigator.clipboard.writeText(codeEl.textContent.trim());
+      showToast('Copied one-liner installer command to clipboard!');
+    } catch {
+      showToast('Select and copy the installer command manually.');
+    }
+  });
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !dom.updateModal.classList.contains('hidden')) {
+    closeUpdateModal();
+  }
+});
+
+// PWA OS File Handler (.sporos double-click when installed as PWA)
+function initPwaLaunchQueue() {
+  if (!('launchQueue' in window) || typeof window.launchQueue.setConsumer !== 'function') return;
+  window.launchQueue.setConsumer(async (launchParams) => {
+    const files = launchParams?.files || [];
+    if (files.length === 0) return;
+    stopAttractMode();
+    dismissTitleScreen();
+    for (const handle of files) {
+      const file = await handle.getFile();
+      const buf = await file.arrayBuffer();
+      await addSporosBuffer(buf, file.name, { replace: false });
+    }
+    showToast(`Opened ${files.length} .sporos file(s) via OS launcher`);
+  });
+}
+
 // Boot: load pinned school/district trusted PQC keys, populate profiles, and preload genesis.sporos
 renderProfileSelect();
+syncUpdateUi();
+initPwaLaunchQueue();
 
 async function bootViewport() {
   try {
@@ -2336,6 +2672,9 @@ async function bootViewport() {
     console.warn('Could not auto-fetch genesis.sporos:', err);
     dom.countdownLabel.textContent = 'Drop any .sporos file(s) to begin';
   }
+
+  // Quiet background update check (SW + version.json + GitHub releases)
+  setTimeout(() => checkForViewportUpdate({ silent: true }), 1800);
 }
 
 bootViewport();

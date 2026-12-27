@@ -1,7 +1,9 @@
 {
   "@context": [
     "https://w3id.org/ro/crate/1.1/context",
-    { "sporos": "https://sporos.org/ns/v0.1#" }
+    {
+      "sporos": "https://sporos.org/ns/v0.1#"
+    }
   ],
   "sporos:specVersion": "0.3",
   "sporos:bundleId": "sporos:everyday-geometry",
@@ -13,7 +15,7 @@
     {
       "bundleId": "sporos:geometry-foundations",
       "name": "Geometry Foundations",
-      "pinnedRootHash": "sha256:966d716fafa83f8f7240b595cd52e2c89ebe1ae13472b7423103f2fbdba89b4f",
+      "pinnedRootHash": "sha256:5ddb03be1f76a9265461380711c2865ce28700af6fd2f46898fe859ac41e63c9",
       "suggestedFile": "geometry-foundations.sporos",
       "summary": "Core spatial theorems (Pythagoras, trigonometry, πr², 2D vectors, radians) referenced across everyday trades and engineering."
     }
@@ -30,6 +32,44 @@
       "description": "Smart purchasing, garden design, safe rigging, and synth sound."
     }
   },
+  "sporos:factoids": [
+    {
+      "id": "fact-egyptian-ropes",
+      "title": "Egyptian 12-Knot Rope-Stretchers",
+      "domain": "Ancient Civilizations",
+      "fact": "Over 1,000 years before Pythagoras was born, Egyptian surveyors ('Harpedonaptai') tied 12 evenly spaced knots in a loop of rope and stretched it into a 3-4-5 triangle to re-square Nile farmland after every annual flood.",
+      "bridgeNote": "Grazes Roof Rafters & 3-4-5 Framing — the exact same framing tape-measure trick laid out temples and fields 3,500 years ago.",
+      "targetSpore": "corpus/roof_framing_and_stairs.md",
+      "eccentricity": 0.64
+    },
+    {
+      "id": "fact-honeybee-hexagons",
+      "title": "Honeybees & The Honeycomb Conjecture",
+      "domain": "Biology & Evolution",
+      "fact": "Honeybees build 120° hexagonal cells because a hexagonal grid divides 2D space into equal areas using the least total perimeter wall wax—a theorem humans didn't formally prove until Thomas Hales in 1999.",
+      "bridgeNote": "Grazes Pizza Value & Raised Garden Beds — nature solves the exact same area-per-perimeter material optimization problem.",
+      "targetSpore": "corpus/pizza_and_garden_beds.md",
+      "eccentricity": 0.58
+    },
+    {
+      "id": "fact-suspension-towers",
+      "title": "Why Suspension Bridge Towers Stand So Tall",
+      "domain": "Civil Engineering",
+      "fact": "The Golden Gate Bridge's towers rise 227 meters above the bay not for aesthetics, but because a shallower main cable sag angle drives horizontal steel cable tension exponentially higher—the exact same T = W / (2 sin θ) law as a hammock.",
+      "bridgeNote": "Grazes ADA Ramps & Hammock Tension — towering suspension pylons are literally giant vertical levers fighting shallow-angle vector spikes.",
+      "targetSpore": "corpus/ramps_and_rigging.md",
+      "eccentricity": 0.69
+    },
+    {
+      "id": "fact-chladni-plates",
+      "title": "Chladni Sand Plates & Visible Sound",
+      "domain": "Acoustics & Art",
+      "fact": "When you draw a violin bow across a metal plate dusted with fine sand, the grains bounce away from vibrating peaks and settle along silent nodal lines—freezing invisible harmonic sine waves into crisp geometric art.",
+      "bridgeNote": "Grazes Synth Oscillators & Sound Phase — musical intervals literally carve geometry into physical matter.",
+      "targetSpore": "corpus/synth_waves_and_audio.md",
+      "eccentricity": 0.61
+    }
+  ],
   "@graph": [
     {
       "@id": "./",
@@ -38,14 +78,28 @@
       "description": "Real-world carpentry, solar energy, accessibility, food economics, and music synthesis—linked via foreign keys directly to Geometry Foundations.",
       "datePublished": "2026-12-26",
       "license": "https://spdx.org/licenses/MIT",
-      "author": { "@id": "#creator-yargnad" },
+      "author": {
+        "@id": "#creator-yargnad"
+      },
       "hasPart": [
-        { "@id": "seed/00_seed.md" },
-        { "@id": "corpus/roof_framing_and_stairs.md" },
-        { "@id": "corpus/solar_panel_tilt.md" },
-        { "@id": "corpus/pizza_and_garden_beds.md" },
-        { "@id": "corpus/ramps_and_rigging.md" },
-        { "@id": "corpus/synth_waves_and_audio.md" }
+        {
+          "@id": "seed/00_seed.md"
+        },
+        {
+          "@id": "corpus/roof_framing_and_stairs.md"
+        },
+        {
+          "@id": "corpus/solar_panel_tilt.md"
+        },
+        {
+          "@id": "corpus/pizza_and_garden_beds.md"
+        },
+        {
+          "@id": "corpus/ramps_and_rigging.md"
+        },
+        {
+          "@id": "corpus/synth_waves_and_audio.md"
+        }
       ]
     },
     {
@@ -59,7 +113,7 @@
       "name": "When Will I Ever Use Geometry?",
       "license": "https://spdx.org/licenses/MIT",
       "sporos:role": "seed",
-      "sporos:weight": 1.0,
+      "sporos:weight": 1,
       "sporos:cluster": "building",
       "sporos:trailOrder": 1,
       "sporos:layer": "human",
@@ -77,7 +131,12 @@
       "sporos:layer": "human",
       "sporos:summary": "Carpenters use 3-4-5 triangles to square walls and a² + b² = c² to cut exact roof rafters and stair stringers before lifting a board.",
       "sporos:relations": [
-        { "type": "buildsOn", "target": "seed/00_seed.md", "strength": 0.8, "label": "building shelter" },
+        {
+          "type": "buildsOn",
+          "target": "seed/00_seed.md",
+          "strength": 0.8,
+          "label": "building shelter"
+        },
         {
           "type": "appliesInRealWorld",
           "targetBundle": "sporos:geometry-foundations",
@@ -100,7 +159,12 @@
       "sporos:layer": "probabilistic",
       "sporos:summary": "Tilting a solar panel toward the winter sun uses cosine projection to capture up to 30% more clean electricity.",
       "sporos:relations": [
-        { "type": "buildsOn", "target": "corpus/roof_framing_and_stairs.md", "strength": 0.65, "label": "mounted on roof pitch" },
+        {
+          "type": "buildsOn",
+          "target": "corpus/roof_framing_and_stairs.md",
+          "strength": 0.65,
+          "label": "mounted on roof pitch"
+        },
         {
           "type": "transmutes",
           "targetBundle": "sporos:geometry-foundations",
@@ -123,7 +187,12 @@
       "sporos:layer": "human",
       "sporos:summary": "One 18-inch pizza beats two 12-inch pizzas in total food—and circular planters maximize growing area per foot of lumber.",
       "sporos:relations": [
-        { "type": "buildsOn", "target": "seed/00_seed.md", "strength": 0.72, "label": "everyday value" },
+        {
+          "type": "buildsOn",
+          "target": "seed/00_seed.md",
+          "strength": 0.72,
+          "label": "everyday value"
+        },
         {
           "type": "appliesInRealWorld",
           "targetBundle": "sporos:geometry-foundations",
@@ -176,7 +245,12 @@
       "sporos:layer": "deterministic",
       "sporos:summary": "Every bassline and synth lead begins as a spinning angle on the unit circle converted into speaker cone motion.",
       "sporos:relations": [
-        { "type": "buildsOn", "target": "seed/00_seed.md", "strength": 0.7, "label": "music & DSP" },
+        {
+          "type": "buildsOn",
+          "target": "seed/00_seed.md",
+          "strength": 0.7,
+          "label": "music & DSP"
+        },
         {
           "type": "transmutes",
           "targetBundle": "sporos:geometry-foundations",
@@ -192,8 +266,12 @@
       "@type": "CreateAction",
       "name": "Seasonal Solar Insolation & Latitude Tilt Research Draft",
       "instrument": "sporos:research-assistant",
-      "object": { "@id": "seed/00_seed.md" },
-      "result": { "@id": "corpus/solar_panel_tilt.md" },
+      "object": {
+        "@id": "seed/00_seed.md"
+      },
+      "result": {
+        "@id": "corpus/solar_panel_tilt.md"
+      },
       "sporos:layer": "probabilistic",
       "sporos:promptTemplate": "seasonal_solar_cosine_projection_v1",
       "sporos:humanApprovedBy": "#creator-yargnad"

@@ -16,23 +16,41 @@ Double-click a `.sporos` file and a topic physically spills across your screen�
 
 ---
 
+## Instant Launch & One-Line Installers (Zero App Store · Works Offline)
+
+- **Use Online or Install as an Offline PWA (Mac, Windows, Linux, iOS, Android, Chromebooks):**
+  Open **[https://yargnad.github.io/Sporos/](https://yargnad.github.io/Sporos/)** — works immediately in any browser, caches completely offline via Service Worker, registers `.sporos` file handling, and lets you install directly to your desktop/dock with **no app store gatekeeping**. Click the **Sporos logo** in the top-left corner at any time to check for updates (it lights up with a glowing **`↑`** badge when a newer version is available) or install the app.
+- **macOS & Linux One-Liner (Zero Build Tools · No Node/npm Required):**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/yargnad/Sporos/main/install.sh | bash
+  ```
+  Installs `~/Applications/Sporos Viewport.app` on macOS (or a `.desktop` launcher on Linux) and `sporos-viewport` using stock OS `python3` / `ruby` / `node`. Uninstall cleanly with `curl -fsSL https://raw.githubusercontent.com/yargnad/Sporos/main/install.sh | bash -s -- --uninstall`.
+- **Windows One-Liner (PowerShell · Zero External Runtimes):**
+  ```powershell
+  irm https://raw.githubusercontent.com/yargnad/Sporos/main/install.ps1 | iex
+  ```
+  Installs into `%LOCALAPPDATA%\SporosViewport` using Windows' built-in `.NET HttpListener`, adds `sporos-viewport` to `PATH`, and creates Start Menu + Desktop shortcuts. Uninstall cleanly with `.\install.ps1 -Uninstall`.
+
+---
+
 ## Ecosystem Architecture
 
 | Component | Role | Status |
 | --- | --- | --- |
-| **`.sporos` Format (`spec/`)** | Open container spec, RO-Crate JSON-LD manifest, inter-Sporos foreign keys (`bundleId`, `linkedBundles`, `transmutation`), glass-box `stewardship.json` human attestation, **v0.4 Post-Quantum & Passkey `seal.json`**, `PRIME.md`, `attract.json`, per-user profile `.sporos.notes`, and LAN sync protocol. | v0.4 Draft |
-| **Post-Quantum Crypto (`lib/pqc-slh-dsa.mjs`)** | Zero-dependency **NIST FIPS 205 `SLH-DSA-SHA2-128f`** stateless pure-SHA-256 Post-Quantum signatures shared identically between Node CLI and browser **Sporos Viewport** (~35 ms offline verify). | v0.4 Working |
-| **Sporos CLI (`cli/sporos.mjs`)** | Zero-dependency Node.js packager, validator, inspector, relational `graph` resolver, pedagogical `audit` + `attest-init` + `--classroom` stewardship gate, and `--pqc-sign` / `--trusted-keys` sealer/verifier. | v0.4 Working |
-| **Example Bundles (`examples/`)** | `genesis.sporos` (`commons`, self-documenting meta-bundle + 16-bit theme) + **PQC-sealed**, steward-verified `classroom` pair `geometry-foundations.sporos` ↔ `everyday-geometry.sporos` (7 live cross-bundle bridges, Grade A 100/100 audit). | v0.4 Built & PQC Sealed |
-| **Sporos Viewport (`viewport/`)** | Free, passive, read-only multi-bundle browser viewport with **Spore Spill**, **Collectible Cards**, **16-Bit Overworld**, **3D Cosmos** (**WebGL2** + **Canvas2D 3D**), **SQL Schema**, **Broken-Seal Quarantine** (*"Throw Away If Seal Broken"*), **NIST FIPS 205 PQC** + **Passwordless WebAuthn Passkey** verification, **Per-User Profile Spore Notes**, **Steward's Note** drawer callouts, **X-Ray Mode** (`Audit` tab), offline search, **Copy PRIME**, and **Whiteboard** sidecars. | v0.4 MVP |
+| **`.sporos` Format (`spec/`)** | Open container spec, RO-Crate JSON-LD manifest, inter-Sporos foreign keys (`bundleId`, `linkedBundles`, `transmutation`), **Outer-Orbit Factoids (`sporos:factoids[]`)**, glass-box `stewardship.json` human attestation, **Post-Quantum & Passkey `seal.json`**, `PRIME.md`, `attract.json`, per-user profile `.sporos.notes`, and LAN sync protocol. | v0.5 Draft |
+| **Post-Quantum Crypto (`lib/pqc-slh-dsa.mjs`)** | Zero-dependency **NIST FIPS 205 `SLH-DSA-SHA2-128f`** stateless pure-SHA-256 Post-Quantum signatures shared identically between Node CLI and browser **Sporos Viewport** (~35 ms offline verify). | v0.5 Working |
+| **Sporos CLI (`cli/sporos.mjs`)** | Zero-dependency Node.js packager, validator, inspector, relational `graph` resolver, pedagogical `audit` + `attest-init` + `--classroom` stewardship gate, and `--pqc-sign` / `--trusted-keys` sealer/verifier. | v0.5 Working |
+| **Example Bundles (`examples/`)** | `genesis.sporos` (`commons`, self-documenting meta-bundle + 16-bit theme) + **PQC-sealed**, steward-verified `classroom` pair `geometry-foundations.sporos` ↔ `everyday-geometry.sporos` (7 live cross-bundle bridges, grazing outer-orbit factoid comets, Grade A 100/100 audit). | v0.5 Built & PQC Sealed |
+| **Sporos Viewport (`viewport/`)** | Free, passive, offline-first **PWA** & desktop viewer with **Spore Spill**, **Collectible Cards**, **16-Bit Overworld**, **3D Cosmos** (**WebGL2** + **Canvas2D 3D** + **Outer-Orbit Grazing Factoid Comets**), **SQL Schema**, **Logo Update-Available Indicator**, **Broken-Seal Quarantine**, **NIST FIPS 205 PQC** + **Passkey** verification, **Per-User Profile Spore Notes**, **X-Ray Mode**, offline search, **Copy PRIME**, and **Whiteboard** sidecars. | v0.5 Live |
+| **One-Line Installers (`install.sh`, `install.ps1`)** | Zero-dependency per-OS desktop installers (macOS `.app` bundle, Linux `.desktop`, Windows `.NET HttpListener` + shortcuts) alongside the zero-app-store online/offline PWA. | v0.5 Live |
 | **School Local AI Hub (`docs/school-hub-architecture.md`)** | On-premises campus LAN architecture (Lenovo SMB server + passive NVIDIA AI GPU) for 1–2 semester tech-school pilots—zero cloud fees, zero student data leaving campus. | Pilot Blueprint |
 | **Heinzel (`docs/heinzel-concept.md`)** | Zero-screen bedside ESP32-S3 capture & voice puck feeding two-phase Night Shift scouting into `.sporos` bundles. | Parked Concept (Next Repo) |
 
 ---
 
-## Quickstart (Zero Dependencies)
+## Authoring CLI Quickstart (Zero Dependencies)
 
-Requires **Node.js 22+** (uses only Node built-in modules—zero `npm install` required).
+Requires **Node.js 22+** only for packing/signing/auditing bundles (uses only Node built-in modules—zero `npm install` required; **end-user Sporos Viewport needs no Node.js at all**).
 
 ```bash
 # 1. Generate a Post-Quantum NIST FIPS 205 (SLH-DSA-SHA2-128f) keypair
@@ -52,14 +70,14 @@ node cli/sporos.mjs attest-init path/to/my-unit --steward "Ms. Rivera" --grade "
 # 5. Resolve inter-Sporos foreign-key bridges across multiple bundles
 node cli/sporos.mjs graph dist/everyday-geometry.sporos dist/geometry-foundations.sporos dist/genesis.sporos
 
-# 6. Run the automated test suite (11 tests including FIPS 205 PQC & rogue-key rejection)
+# 6. Run the automated test suite (including FIPS 205 PQC & rogue-key rejection)
 node --test tests/cli.test.mjs
 
-# 7. Launch the passive Sporos Viewport locally
-npx --yes serve viewport   # or: python3 -m http.server 8080 --directory viewport
+# 7. Launch the passive Sporos Viewport locally (no Node required!)
+python3 -m http.server 41730 --directory viewport
 ```
 
-Open **Sporos Viewport** in a browser: click **"Geometry ↔ Everyday Life"** to open the PQC-sealed `everyday-geometry.sporos` syllabus (`PQC Sealed · A` in the top bar). Open **`Seasonal Solar Panel Tilt`** to see the teacher's **"Steward's Note"** + audited AI Comprehension Check alongside the active user's **Profile Notes** (switch **`Profile`** in the dock between `Alex (Student)` and `Ms. Rivera (Instructor)` to see personal spore-linked notes swap live without modifying the sealed file). Click **`⚠ Test Broken Seal`** to run a live tamper simulation and watch the **"SEAL BROKEN — THROW AWAY THIS FILE"** quarantine screen trigger immediately.
+Open **Sporos Viewport** in a browser: click **"Geometry ↔ Everyday Life"** to open the PQC-sealed `everyday-geometry.sporos` syllabus (`PQC Sealed · A` in the top bar), switch to **`Cosmos`** to watch icy-cyan **Outer-Orbit Factoid Comets** (Egyptian rope-stretchers, honeybee hexagons, suspension-bridge triangles, Chladni sand plates) swing in from neighboring disciplines to graze related topics, and click any comet to read the factoid and jump straight to the grazed spore! Open **`Seasonal Solar Panel Tilt`** to see the teacher's **"Steward's Note"** + audited AI Comprehension Check alongside the active user's **Profile Notes**, or click **`⚠ Test Broken Seal`** to watch the **"SEAL BROKEN — THROW AWAY THIS FILE"** quarantine screen trigger immediately.
 
 ### Post-Quantum Tamper-Evident Security & Pedagogical Stewardship
 

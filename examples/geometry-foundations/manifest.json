@@ -26,6 +26,26 @@
       "description": "Circular rotation, radians, and periodic oscillation."
     }
   },
+  "sporos:factoids": [
+    {
+      "id": "fact-eratosthenes",
+      "title": "Eratosthenes & Two Noon Shadows",
+      "domain": "Ancient Astronomy",
+      "fact": "In 240 BC, Eratosthenes measured Earth's circumference within ~2% using a single noon shadow angle (7.2° = 1/50th of a circle) and the walking distance between Syene and Alexandria.",
+      "bridgeNote": "Grazes Trigonometry & Cosine Projection — pure angle ratios let a librarian measure an entire planet with a wooden stick.",
+      "targetSpore": "corpus/trigonometry_angles.md",
+      "eccentricity": 0.62
+    },
+    {
+      "id": "fact-gps-spheres",
+      "title": "GPS 4-Sphere Trilateration",
+      "domain": "Orbital Navigation",
+      "fact": "Your phone pinpoints your location within 5 meters by solving the 3D intersection of four expanding light-speed spheres (x² + y² + z² = c²t²) broadcast from satellites 20,200 km overhead.",
+      "bridgeNote": "Grazes Right Triangles & Pythagoras — 3D Euclidean distance plus relativistic clock sync powers every turn-by-turn map.",
+      "targetSpore": "corpus/right_triangles_pythagoras.md",
+      "eccentricity": 0.68
+    }
+  ],
   "@graph": [
     {
       "@id": "./",

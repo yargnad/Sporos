@@ -6,11 +6,11 @@
     {
       "algorithm": "slh-dsa-sha2-128f",
       "quantumSafe": true,
-      "keyId": "sha256:d047d19056984d9baf2a863ec898753d0edd1bce35863cc484ec8d9fc35c6d91",
+      "keyId": "sha256:4d2eb954a1c90f2dbf0c84577997c22ce934584b65e3d09b7ff12f33fb763d6b",
       "label": "Sporos Tech-School Pilot Hub (SLH-DSA-SHA2-128f)",
       "role": "institution-hub",
-      "publicKeyBase64": "+dYv4Af7xku+Ok2M8bKxT8AXrNnmQpd4BFMSBcpsHV8=",
-      "createdAt": "2026-12-26T22:21:13.642Z"
+      "publicKeyBase64": "Fg1KOdq18e7Ioqv655cpIbUyytosqH1L2bz7WTDMrG0=",
+      "createdAt": "2026-12-26T23:45:01.560Z"
     }
   ]
 }
